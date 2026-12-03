@@ -61,16 +61,67 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF3F4F6),
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
-            Text('REALISASI HARIAN',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
-            Text('PT Kencana Agri • Plasma Wanggarasi',
-                style: TextStyle(fontSize: 11, color: Color(0xFFFEF08A))),
+            appBar: AppBar(
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Image.asset(
+                'assets/logo_kencana.png',
+                width: 30,
+                height: 30,
+                fit: BoxFit.contain,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  Text('REALISASI HARIAN',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                  Text('PT Kencana Agri • Plasma Wanggarasi',
+                      style:
+                          TextStyle(fontSize: 11, color: Color(0xFFFEF08A))),
+                ],
+              ),
+            ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Export Rekap Excel',
+            icon: const Icon(Icons.table_view_rounded),
+            onPressed: () {
+              if (_laporanList.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                      content: Text('Belum ada data untuk di-export')),
+                );
+                return;
+              }
+              ExcelService.exportToExcel(_laporanList);
+            },
+          ),
+          IconButton(
+            tooltip: 'Pengaturan Master & Item',
+            icon: const Icon(Icons.settings),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              );
+              _loadData();
+            },
+          ),
+        ],
+      ),
+      
         actions: [
           IconButton(
             tooltip: 'Export Rekap Excel',
