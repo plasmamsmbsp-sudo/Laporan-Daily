@@ -1,9 +1,148 @@
 import 'dart:convert';
 
 enum JenisTemplate {
-  panenDual,      // Format 1: Dual Target (Ha Panen + Tonase Panen, BJR, Jjg)
-  singleTarget,   // Format 2: Single Target (Pemupukan NPK 13, Pruning, Tebas)
-  multiSubTarget, // Format 3: Multi-Sub dalam 1 laporan (Chemis Gawangan + CPT)
+  panenDual,
+  singleTarget,
+  multiSubTarget,
+  lhpPanen,
+  restanPanen,
+}
+
+class PemanenLhpItem {
+  String nama;
+  int jjg;
+  double ha;
+  double brndl;
+
+  PemanenLhpItem({
+    required this.nama,
+    required this.jjg,
+    required this.ha,
+    required this.brndl,
+  });
+
+  Map<String, dynamic> toMap() => {
+        'nama': nama,
+        'jjg': jjg,
+        'ha': ha,
+        'brndl': brndl,
+      };
+
+  factory PemanenLhpItem.fromMap(Map<String, dynamic> map) => PemanenLhpItem(
+        nama: map['nama'] ?? '',
+        jjg: map['jjg'] ?? 0,
+        ha: (map['ha'] ?? 0).toDouble(),
+        brndl: (map['brndl'] ?? 0).toDouble(),
+      );
+}
+
+class BlokLhpItem {
+  String kodeBlok;
+  bool isScoutHarvesting;
+  List<PemanenLhpItem> pemanenList;
+
+  BlokLhpItem({
+    required this.kodeBlok,
+    this.isScoutHarvesting = false,
+    required this.pemanenList,
+  });
+
+  int get totalJjg => pemanenList.fold(0, (sum, e) => sum + e.jjg);
+  int get totalHk => pemanenList.length;
+  double get totalHa => pemanenList.fold(0.0, (sum, e) => sum + e.ha);
+  double get totalBrndl => pemanenList.fold(0.0, (sum, e) => sum + e.brndl);
+
+  Map<String, dynamic> toMap() => {
+        'kodeBlok': kodeBlok,
+        'isScoutHarvesting': isScoutHarvesting,
+        'pemanenList': pemanenList.map((e) => e.toMap()).toList(),
+      };
+
+  factory BlokLhpItem.fromMap(Map<String, dynamic> map) => BlokLhpItem(
+        kodeBlok: map['kodeBlok'] ?? '',
+        isScoutHarvesting: map['isScoutHarvesting'] ?? false,
+        pemanenList: List<PemanenLhpItem>.from(
+            (map['pemanenList'] ?? []).map((x) => PemanenLhpItem.fromMap(x))),
+      );
+}
+
+class RestanBlokEntry {
+  String blok;
+  int jjg;
+  double kg;
+
+  RestanBlokEntry({
+    required this.blok,
+    required this.jjg,
+    this.kg = 0,
+  });
+
+  Map<String, dynamic> toMap() => {'blok': blok, 'jjg': jjg, 'kg': kg};
+
+  factory RestanBlokEntry.fromMap(Map<String, dynamic> map) => RestanBlokEntry(
+        blok: map['blok'] ?? '',
+        jjg: map['jjg'] ?? 0,
+        kg: (map['kg'] ?? 0).toDouble(),
+      );
+}
+
+class RestanData {
+  int restanKmrnJjg;
+  double restanKmrnKg;
+  int panenHiJjg;
+  double panenHiKg;
+  double brondolKg;
+  List<RestanBlokEntry> kirimList;
+  List<RestanBlokEntry> blokRestanList;
+  List<RestanBlokEntry> terminalRestanList;
+
+  RestanData({
+    this.restanKmrnJjg = 0,
+    this.restanKmrnKg = 0,
+    this.panenHiJjg = 0,
+    this.panenHiKg = 0,
+    this.brondolKg = 0,
+    this.kirimList = const [],
+    this.blokRestanList = const [],
+    this.terminalRestanList = const [],
+  });
+
+  int get totalKirimJjg => kirimList.fold(0, (s, e) => s + e.jjg);
+  double get totalKirimKg => kirimList.fold(0.0, (s, e) => s + e.kg);
+
+  int get restanHiJjg => restanKmrnJjg + panenHiJjg - totalKirimJjg;
+  double get restanHiKg =>
+      blokRestanList.fold(0.0, (s, e) => s + e.kg) +
+      terminalRestanList.fold(0.0, (s, e) => s + e.kg);
+
+  int get totalTerminalJjg => terminalRestanList.fold(0, (s, e) => s + e.jjg);
+
+  Map<String, dynamic> toMap() => {
+        'restanKmrnJjg': restanKmrnJjg,
+        'restanKmrnKg': restanKmrnKg,
+        'panenHiJjg': panenHiJjg,
+        'panenHiKg': panenHiKg,
+        'brondolKg': brondolKg,
+        'kirimList': kirimList.map((e) => e.toMap()).toList(),
+        'blokRestanList': blokRestanList.map((e) => e.toMap()).toList(),
+        'terminalRestanList':
+            terminalRestanList.map((e) => e.toMap()).toList(),
+      };
+
+  factory RestanData.fromMap(Map<String, dynamic> map) => RestanData(
+        restanKmrnJjg: map['restanKmrnJjg'] ?? 0,
+        restanKmrnKg: (map['restanKmrnKg'] ?? 0).toDouble(),
+        panenHiJjg: map['panenHiJjg'] ?? 0,
+        panenHiKg: (map['panenHiKg'] ?? 0).toDouble(),
+        brondolKg: (map['brondolKg'] ?? 0).toDouble(),
+        kirimList: List<RestanBlokEntry>.from(
+            (map['kirimList'] ?? []).map((x) => RestanBlokEntry.fromMap(x))),
+        blokRestanList: List<RestanBlokEntry>.from((map['blokRestanList'] ?? [])
+            .map((x) => RestanBlokEntry.fromMap(x))),
+        terminalRestanList: List<RestanBlokEntry>.from(
+            (map['terminalRestanList'] ?? [])
+                .map((x) => RestanBlokEntry.fromMap(x))),
+      );
 }
 
 class SubRealisasiItem {
@@ -92,6 +231,8 @@ class RealisasiLaporan {
   String namaAktivitas;
   JenisTemplate jenisTemplate;
   List<SubRealisasiItem> items;
+  List<BlokLhpItem> blokLhpList;
+  RestanData? restanData;
   String catatan;
 
   RealisasiLaporan({
@@ -103,6 +244,8 @@ class RealisasiLaporan {
     required this.namaAktivitas,
     required this.jenisTemplate,
     required this.items,
+    this.blokLhpList = const [],
+    this.restanData,
     this.catatan = '',
   });
 
@@ -115,6 +258,8 @@ class RealisasiLaporan {
         'namaAktivitas': namaAktivitas,
         'jenisTemplate': jenisTemplate.index,
         'items': items.map((x) => x.toMap()).toList(),
+        'blokLhpList': blokLhpList.map((x) => x.toMap()).toList(),
+        'restanData': restanData?.toMap(),
         'catatan': catatan,
       };
 
@@ -128,6 +273,11 @@ class RealisasiLaporan {
         jenisTemplate: JenisTemplate.values[map['jenisTemplate'] ?? 1],
         items: List<SubRealisasiItem>.from(
             (map['items'] ?? []).map((x) => SubRealisasiItem.fromMap(x))),
+        blokLhpList: List<BlokLhpItem>.from(
+            (map['blokLhpList'] ?? []).map((x) => BlokLhpItem.fromMap(x))),
+        restanData: map['restanData'] != null
+            ? RestanData.fromMap(map['restanData'])
+            : null,
         catatan: map['catatan'] ?? '',
       );
 
