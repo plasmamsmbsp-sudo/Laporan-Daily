@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/ops_models.dart';
 import '../services/storage_service.dart';
 
@@ -9,7 +10,11 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabCtrl;
+  List<String> _blokList = [];
+  List<String> _pemanenList = [];
   List<String> _mandorList = [];
   List<String> _koperasiList = [];
   List<KategoriPekerjaanConfig> _kategoriList = [];
@@ -17,18 +22,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    _tabCtrl = TabController(length: 5, vsync: this);
     _load();
   }
 
   Future<void> _load() async {
+    final b = await StorageService.getBlokList();
+    final p = await StorageService.getPemanenList();
     final m = await StorageService.getMandorList();
     final k = await StorageService.getKoperasiList();
     final kat = await StorageService.getKategoriList();
     setState(() {
+      _blokList = b;
+      _pemanenList = p;
       _mandorList = m;
       _koperasiList = k;
       _kategoriList = kat;
     });
+  }
+
+  void _tambahTextDialog(String title, String hint, Function(String) onSave) {
+    final ctrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: ctrl,
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(
+            hintText: hint,
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Batal')),
+          ElevatedButton(
+            onPressed: () {
+              if (ctrl.text.trim().isNotEmpty) {
+                onSave(ctrl.text.trim());
+                Navigator.pop(context);
+              }
+            },
+            child: const Text('Simpan'),
+          )
+        ],
+      ),
+    );
   }
 
   void _tambahKategoriDialog() {
@@ -49,23 +91,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 TextField(
                   controller: namaCtrl,
                   decoration: const InputDecoration(
-                      labelText: 'Nama Pekerjaan (misal: Tebas Gawangan)'),
+                      labelText: 'Nama Pekerjaan (misal: Pruning / LHP)',
+                      border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<JenisTemplate>(
                   value: selectedTemplate,
-                  decoration:
-                      const InputDecoration(labelText: 'Format Laporan WA'),
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                      labelText: 'Format Template WA',
+                      border: OutlineInputBorder()),
                   items: const [
                     DropdownMenuItem(
                         value: JenisTemplate.singleTarget,
-                        child: Text('Format Tunggal (Seperti Pemupukan)')),
+                        child: Text('Format Tunggal (Pemupukan/Pruning)')),
                     DropdownMenuItem(
                         value: JenisTemplate.multiSubTarget,
-                        child: Text('Format Multi-Sub (Seperti Chemis)')),
+                        child: Text('Format Multi-Sub (Chemis Gawangan+CPT)')),
                     DropdownMenuItem(
                         value: JenisTemplate.panenDual,
-                        child: Text('Format Dual Target (Seperti Panen)')),
+                        child: Text('Format Panen Target (Ha & Tonase)')),
+                    DropdownMenuItem(
+                        value: JenisTemplate.lhpPanen,
+                        child: Text('Format LHP Panen (Per Blok & Pemanen)')),
+                    DropdownMenuItem(
+                        value: JenisTemplate.restanPanen,
+                        child: Text('Format Restan dan Panen')),
                   ],
                   onChanged: (v) => setDlg(() => selectedTemplate = v!),
                 ),
@@ -73,13 +124,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 TextField(
                   controller: satuanCtrl,
                   decoration: const InputDecoration(
-                      labelText: 'Satuan Default (Ha / kg / pokok / m)'),
+                      labelText: 'Satuan Default (Ha / kg / pokok)',
+                      border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: subCtrl,
                   decoration: const InputDecoration(
-                      labelText: 'Sub-Item Default (pisahkan koma)'),
+                      labelText: 'Sub-Item Default (pisahkan koma)',
+                      border: OutlineInputBorder()),
                 ),
               ],
             ),
@@ -104,8 +157,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   defaultSubItems: subs,
                 ));
                 await StorageService.saveKategoriList(_kategoriList);
+                setState(() {});
                 if (mounted) Navigator.pop(ctx);
-                _load();
               },
               child: const Text('Simpan'),
             )
@@ -115,26 +168,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _tambahTextDialog(String title, Function(String) onSave) {
+  Future<void> _exportMasterWa() async {
+    final payload = await StorageService.exportMasterJson();
+    await Share.share(payload);
+  }
+
+  void _importMasterDialog() {
     final ctrl = TextEditingController();
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text(title),
-        content: TextField(controller: ctrl, autofocus: true),
+        title: const Text('Import Master Data dari WA'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 5,
+          decoration: const InputDecoration(
+            hintText: 'Tempel teks KENCANA_MASTER:{...} dari WhatsApp',
+            border: OutlineInputBorder(),
+          ),
+        ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Batal')),
           ElevatedButton(
-            onPressed: () {
-              if (ctrl.text.trim().isNotEmpty) {
-                onSave(ctrl.text.trim());
+            onPressed: () async {
+              final ok = await StorageService.importMasterJson(ctrl.text);
+              if (mounted) {
                 Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(ok
+                        ? 'Master Blok, Pemanen, Mandor & Koperasi berhasil di-import!'
+                        : 'Format teks tidak valid!'),
+                  ),
+                );
+                if (ok) _load();
               }
             },
-            child: const Text('Tambah'),
-          )
+            child: const Text('Import'),
+          ),
         ],
       ),
     );
@@ -143,98 +216,180 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Pengaturan Master & Format')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      appBar: AppBar(
+        title: const Text('Master Data & Pengaturan'),
+        actions: [
+          IconButton(
+            tooltip: 'Bagikan Master Data ke WA',
+            icon: const Icon(Icons.share),
+            onPressed: _exportMasterWa,
+          ),
+          IconButton(
+            tooltip: 'Import Master Data dari WA',
+            icon: const Icon(Icons.download_rounded),
+            onPressed: _importMasterDialog,
+          ),
+        ],
+        bottom: TabBar(
+          controller: _tabCtrl,
+          isScrollable: true,
+          indicatorColor: const Color(0xFFFACC15),
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+          tabs: const [
+            Tab(text: 'Blok'),
+            Tab(text: 'Pemanen'),
+            Tab(text: 'Mandor'),
+            Tab(text: 'Koperasi'),
+            Tab(text: 'Pekerjaan'),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        controller: _tabCtrl,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // TAB 1: BLOK
+          _buildSimpleMasterList(
+            items: _blokList,
+            icon: Icons.grid_on_rounded,
+            btnLabel: 'Tambah Kode Blok (misal: E006A)',
+            onAdd: () => _tambahTextDialog(
+                'Tambah Blok', 'Contoh: E006A atau E.0010A', (val) async {
+              _blokList.add(val);
+              await StorageService.saveBlokList(_blokList);
+              setState(() {});
+            }),
+            onDelete: (idx) async {
+              _blokList.removeAt(idx);
+              await StorageService.saveBlokList(_blokList);
+              setState(() {});
+            },
+          ),
+
+          // TAB 2: PEMANEN
+          _buildSimpleMasterList(
+            items: _pemanenList,
+            icon: Icons.agriculture_rounded,
+            btnLabel: 'Tambah Nama Pemanen',
+            onAdd: () => _tambahTextDialog(
+                'Tambah Pemanen', 'Contoh: Arnoldus', (val) async {
+              _pemanenList.add(val);
+              await StorageService.savePemanenList(_pemanenList);
+              setState(() {});
+            }),
+            onDelete: (idx) async {
+              _pemanenList.removeAt(idx);
+              await StorageService.savePemanenList(_pemanenList);
+              setState(() {});
+            },
+          ),
+
+          // TAB 3: MANDOR
+          _buildSimpleMasterList(
+            items: _mandorList,
+            icon: Icons.person,
+            btnLabel: 'Tambah Nama Mandor',
+            onAdd: () =>
+                _tambahTextDialog('Tambah Mandor', 'Nama Mandor', (val) async {
+              _mandorList.add(val);
+              await StorageService.saveMandorList(_mandorList);
+              setState(() {});
+            }),
+            onDelete: (idx) async {
+              _mandorList.removeAt(idx);
+              await StorageService.saveMandorList(_mandorList);
+              setState(() {});
+            },
+          ),
+
+          // TAB 4: KOPERASI / UNIT
+          _buildSimpleMasterList(
+            items: _koperasiList,
+            icon: Icons.business,
+            btnLabel: 'Tambah Koperasi / Afdeling',
+            onAdd: () => _tambahTextDialog(
+                'Tambah Koperasi / Unit', 'Contoh: KOP. BSP', (val) async {
+              _koperasiList.add(val);
+              await StorageService.saveKoperasiList(_koperasiList);
+              setState(() {});
+            }),
+            onDelete: (idx) async {
+              _koperasiList.removeAt(idx);
+              await StorageService.saveKoperasiList(_koperasiList);
+              setState(() {});
+            },
+          ),
+
+          // TAB 5: JENIS PEKERJAAN
+          ListView(
+            padding: const EdgeInsets.all(14),
             children: [
-              const Text('Daftar Jenis Pekerjaan & Format',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              IconButton(
-                icon: const Icon(Icons.add_circle, color: Color(0xFF1B5E20)),
+              ElevatedButton.icon(
                 onPressed: _tambahKategoriDialog,
-              )
-            ],
-          ),
-          ..._kategoriList.map((k) => Card(
-                child: ListTile(
-                  title: Text(k.nama,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text(
-                      'Format: ${k.template.name} • Satuan: ${k.defaultSatuan}'),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.red),
-                    onPressed: () async {
-                      _kategoriList.removeWhere((e) => e.id == k.id);
-                      await StorageService.saveKategoriList(_kategoriList);
-                      _load();
-                    },
+                icon: const Icon(Icons.add),
+                label: const Text('Tambah Jenis Pekerjaan Baru'),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1B5E20),
+                    foregroundColor: Colors.white),
+              ),
+              const SizedBox(height: 12),
+              ..._kategoriList.asMap().entries.map((entry) {
+                final k = entry.value;
+                return Card(
+                  child: ListTile(
+                    title: Text(k.nama,
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text(
+                        'Format: ${k.template.name} • Satuan: ${k.defaultSatuan}'),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete, color: Colors.red),
+                      onPressed: () async {
+                        _kategoriList.removeAt(entry.key);
+                        await StorageService.saveKategoriList(_kategoriList);
+                        setState(() {});
+                      },
+                    ),
                   ),
-                ),
-              )),
-          const Divider(height: 28),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Master Nama Mandor',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              IconButton(
-                icon: const Icon(Icons.add_circle, color: Color(0xFF1B5E20)),
-                onPressed: () => _tambahTextDialog('Tambah Mandor', (val) async {
-                  _mandorList.add(val);
-                  await StorageService.saveMandorList(_mandorList);
-                  _load();
-                }),
-              )
+                );
+              }),
             ],
-          ),
-          Wrap(
-            spacing: 8,
-            children: _mandorList
-                .map((m) => Chip(
-                      label: Text(m),
-                      onDeleted: () async {
-                        _mandorList.remove(m);
-                        await StorageService.saveMandorList(_mandorList);
-                        _load();
-                      },
-                    ))
-                .toList(),
-          ),
-          const Divider(height: 28),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Master Unit / Koperasi',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              IconButton(
-                icon: const Icon(Icons.add_circle, color: Color(0xFF1B5E20)),
-                onPressed: () =>
-                    _tambahTextDialog('Tambah Unit/Koperasi', (val) async {
-                  _koperasiList.add(val);
-                  await StorageService.saveKoperasiList(_koperasiList);
-                  _load();
-                }),
-              )
-            ],
-          ),
-          Wrap(
-            spacing: 8,
-            children: _koperasiList
-                .map((k) => Chip(
-                      label: Text(k),
-                      onDeleted: () async {
-                        _koperasiList.remove(k);
-                        await StorageService.saveKoperasiList(_koperasiList);
-                        _load();
-                      },
-                    ))
-                .toList(),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildSimpleMasterList({
+    required List<String> items,
+    required IconData icon,
+    required String btnLabel,
+    required VoidCallback onAdd,
+    required Function(int) onDelete,
+  }) {
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        ElevatedButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.add),
+          label: Text(btnLabel),
+          style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1B5E20),
+              foregroundColor: Colors.white),
+        ),
+        const SizedBox(height: 12),
+        ...items.asMap().entries.map((entry) => Card(
+              child: ListTile(
+                leading: Icon(icon, color: const Color(0xFF1B5E20)),
+                title: Text(entry.value,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete, color: Colors.red),
+                  onPressed: () => onDelete(entry.key),
+                ),
+              ),
+            )),
+      ],
     );
   }
 }
