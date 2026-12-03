@@ -160,24 +160,43 @@ class _PosterGeneratorSheetState extends State<PosterGeneratorSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // HEADER POSTER DENGAN LOGO KENCANA
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFACC15),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                lap.koperasi.toUpperCase(),
-                                style: const TextStyle(
-                                  color: Color(0xFF14532D),
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 12,
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Image.asset(
+                                    'assets/logo_kencana.png',
+                                    width: 28,
+                                    height: 28,
+                                    fit: BoxFit.contain,
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFACC15),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    lap.koperasi.toUpperCase(),
+                                    style: const TextStyle(
+                                      color: Color(0xFF14532D),
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             Text(
                               tgl,
@@ -216,6 +235,8 @@ class _PosterGeneratorSheetState extends State<PosterGeneratorSheet> {
                           ],
                         ),
                         const SizedBox(height: 16),
+
+                        // KARTU DETAIL PER SUB PEKERJAAN
                         ...lap.items.map((item) {
                           final ach = item.achievement.clamp(0, 100).toDouble();
                           final isGood = item.actualShi >= item.targetShi;
@@ -326,10 +347,11 @@ class _PosterGeneratorSheetState extends State<PosterGeneratorSheet> {
                             ),
                           );
                         }),
+
                         const SizedBox(height: 6),
-                        Row(
+                        const Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: const [
+                          children: [
                             Text(
                               'PT KENCANA AGRI • PLASMA WANGGARASI',
                               style: TextStyle(
@@ -349,6 +371,8 @@ class _PosterGeneratorSheetState extends State<PosterGeneratorSheet> {
                 ),
               ),
             ),
+
+            // TOMBOL DOWNLOAD & KIRIM GRUP WA
             Container(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
               decoration: const BoxDecoration(
