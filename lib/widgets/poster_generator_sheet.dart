@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:gal/gal.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -36,24 +35,28 @@ class _PosterGeneratorSheetState extends State<PosterGeneratorSheet> {
     }
   }
 
-  Future<void> _downloadToGallery() async {
+  Future<void> _downloadPoster() async {
     setState(() => _isProcessing = true);
     final bytes = await _capturePoster();
     if (bytes != null) {
-      final dir = await getTemporaryDirectory();
-      final path =
-          '${dir.path}/Realisasi_${DateTime.now().millisecondsSinceEpoch}.png';
-      final file = File(path);
+      final dir = await getApplicationDocumentsDirectory();
+      final fileName =
+          'Poster_${widget.laporan.namaAktivitas.replaceAll(' ', '_')}_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.png';
+      final file = File('${dir.path}/$fileName');
       await file.writeAsBytes(bytes);
-      await Gal.putImage(path);
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Poster Infografis tersimpan di Galeri HP!'),
-            backgroundColor: Color(0xFF1B5E20),
+          SnackBar(
+            content: Text('Poster HD siap: $fileName'),
+            backgroundColor: const Color(0xFF1B5E20),
           ),
         );
       }
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        subject: fileName,
+      );
     }
     setState(() => _isProcessing = false);
   }
@@ -358,7 +361,7 @@ class _PosterGeneratorSheetState extends State<PosterGeneratorSheet> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: _isProcessing ? null : _downloadToGallery,
+                      onPressed: _isProcessing ? null : _downloadPoster,
                       icon: const Icon(Icons.download_rounded),
                       label: const Text('Download Gambar'),
                       style: OutlinedButton.styleFrom(
