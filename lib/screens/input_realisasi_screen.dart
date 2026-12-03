@@ -5,8 +5,8 @@ import '../services/storage_service.dart';
 import '../services/wa_formatter_service.dart';
 
 class InputRealisasiScreen extends StatefulWidget {
-  final RealisasiLaporan? existing;     // Mode Edit laporan lama
-  final RealisasiLaporan? continueFrom; // Mode Lanjutkan hari berikutnya
+  final RealisasiLaporan? existing;
+  final RealisasiLaporan? continueFrom;
   const InputRealisasiScreen({super.key, this.existing, this.continueFrom});
 
   @override
@@ -191,7 +191,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
     await StorageService.saveLaporan(laporan);
     if (mounted) Navigator.pop(context);
   }
-   @override
+    @override
   Widget build(BuildContext context) {
     if (_kategoriList.isEmpty) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -430,7 +430,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                                        const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
@@ -739,4 +739,4 @@ class _SubFormController {
       jjgShi: int.tryParse(jjgShiCtrl.text) ?? 0,
     );
   }
-} 
+}
