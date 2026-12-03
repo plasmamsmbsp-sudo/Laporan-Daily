@@ -61,7 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF3F4F6),
-            appBar: AppBar(
+      appBar: AppBar(
         title: Row(
           children: [
             Container(
@@ -78,10 +78,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            Expanded(
+            const Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Text('REALISASI HARIAN',
                       style:
                           TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
@@ -102,34 +102,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                       content: Text('Belum ada data untuk di-export')),
-                );
-                return;
-              }
-              ExcelService.exportToExcel(_laporanList);
-            },
-          ),
-          IconButton(
-            tooltip: 'Pengaturan Master & Item',
-            icon: const Icon(Icons.settings),
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SettingsScreen()),
-              );
-              _loadData();
-            },
-          ),
-        ],
-      ),
-      
-        actions: [
-          IconButton(
-            tooltip: 'Export Rekap Excel',
-            icon: const Icon(Icons.table_view_rounded),
-            onPressed: () {
-              if (_laporanList.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Belum ada data untuk di-export')),
                 );
                 return;
               }
