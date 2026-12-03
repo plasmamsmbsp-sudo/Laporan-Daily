@@ -51,6 +51,16 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _lanjutkanLaporan(RealisasiLaporan lap) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InputRealisasiScreen(continueFrom: lap),
+      ),
+    );
+    _loadData();
+  }
+
   @override
   Widget build(BuildContext context) {
     final filtered = _filterKategori == 'SEMUA'
@@ -234,7 +244,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             fontSize: 12, color: Colors.black54)),
                     PopupMenuButton<String>(
                       onSelected: (val) async {
-                        if (val == 'copy') {
+                        if (val == 'continue') {
+                          await _lanjutkanLaporan(lap);
+                        } else if (val == 'copy') {
                           final txt =
                               WaFormatterService.generateWhatsAppText(lap);
                           await Clipboard.setData(ClipboardData(text: txt));
@@ -259,6 +271,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         }
                       },
                       itemBuilder: (_) => const [
+                        PopupMenuItem(
+                            value: 'continue',
+                            child: Text('Lanjutkan Hari Berikutnya',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1B5E20)))),
                         PopupMenuItem(
                             value: 'copy', child: Text('Salin Teks WA')),
                         PopupMenuItem(value: 'edit', child: Text('Edit Data')),
@@ -299,6 +317,22 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 )),
             const SizedBox(height: 10),
+            // BARIS TOMBOL AKSI CEPAT
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _lanjutkanLaporan(lap),
+                icon: const Icon(Icons.fast_forward_rounded, size: 18),
+                label: const Text('Lanjutkan Realisasi (Auto SHI)',
+                    style:
+                        TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF1B5E20),
+                  side: const BorderSide(color: Color(0xFF1B5E20)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
             Row(
               children: [
                 Expanded(
