@@ -26,12 +26,14 @@ jobs:
           rm -rf android
           flutter create --platforms=android --org com.kencana.ops --project-name kencana_ops_daily .
 
-      - name: Configure Android Permissions & SDK
+      - name: Configure Android Permissions, SDK & Kotlin 1.9.24
         run: |
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/g' android/app/build.gradle || true
           sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/g' android/app/build.gradle || true
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/g' android/app/build.gradle || true
           sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/g' android/app/build.gradle || true
+          sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "1.9.24"/g' android/settings.gradle || true
+          sed -i "s/ext.kotlin_version = '[^']*'/ext.kotlin_version = '1.9.24'/g" android/build.gradle || true
 
       - name: Get Dependencies & Build APK
         run: |
