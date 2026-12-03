@@ -7,7 +7,7 @@ class StorageService {
   static const String _keyMandor = 'kencana_ops_mandor_v2';
   static const String _keyKoperasi = 'kencana_ops_koperasi_v2';
   static const String _keyKategori = 'kencana_ops_kategori_v3';
-  static const String _keyBlok = 'kencana_ops_blok_v1';
+  static const String _keyBlok = 'kencana_ops_blok_bjr_v2';
   static const String _keyPemanen = 'kencana_ops_pemanen_v1';
 
   static Future<List<RealisasiLaporan>> getLaporanList() async {
@@ -88,29 +88,46 @@ class StorageService {
         _keyLaporan, list.map((e) => e.toJson()).toList());
   }
 
-  // --- MASTER BLOK ---
-  static Future<List<String>> getBlokList() async {
+  // --- MASTER BLOK + BJR ---
+  static Future<List<BlokMasterConfig>> getBlokMasterList() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getStringList(_keyBlok) ??
-        [
-          'E006A',
-          'E007A',
-          'E009A',
-          'E0018A',
-          'E.0010A',
-          'E.0011A',
-          'E.0012A',
-          'E.0013',
-          'E.0015',
-          'E002',
-          'E005',
-          'E006b',
-        ];
+    final raw = prefs.getStringList(_keyBlok);
+    if (raw != null && raw.isNotEmpty) {
+      return raw
+          .map((e) => BlokMasterConfig.fromMap(json.decode(e)))
+          .toList();
+    }
+    return [
+      BlokMasterConfig(kodeBlok: 'E006A', bjr: 9.02),
+      BlokMasterConfig(kodeBlok: 'E007A', bjr: 8.73),
+      BlokMasterConfig(kodeBlok: 'E009A', bjr: 7.84),
+      BlokMasterConfig(kodeBlok: 'E0018A', bjr: 8.50),
+      BlokMasterConfig(kodeBlok: 'E.0010A', bjr: 9.83),
+      BlokMasterConfig(kodeBlok: 'E.0011A', bjr: 10.20),
+      BlokMasterConfig(kodeBlok: 'E.0012A', bjr: 11.91),
+      BlokMasterConfig(kodeBlok: 'E.0013', bjr: 5.90),
+      BlokMasterConfig(kodeBlok: 'E.0015', bjr: 8.50),
+      BlokMasterConfig(kodeBlok: 'E002', bjr: 6.00),
+      BlokMasterConfig(kodeBlok: 'E005', bjr: 4.40),
+      BlokMasterConfig(kodeBlok: 'E006b', bjr: 6.00),
+    ];
   }
 
-  static Future<void> saveBlokList(List<String> list) async {
+  static Future<void> saveBlokMasterList(List<BlokMasterConfig> list) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_keyBlok, list);
+    await prefs.setStringList(
+        _keyBlok, list.map((e) => json.encode(e.toMap())).toList());
+  }
+
+  // Ambil nilai BJR berdasarkan kode blok (default 9.0 jika belum diatur)
+  static double getBjrForBlok(List<BlokMasterConfig> masterList, String blok) {
+    final clean = blok.replaceAll('.', '').toUpperCase().trim();
+    for (final b in masterList) {
+      if (b.kodeBlok.replaceAll('.', '').toUpperCase().trim() == clean) {
+        return b.bjr;
+      }
+    }
+    return 9.0;
   }
 
   // --- MASTER PEMANEN ---
@@ -233,7 +250,7 @@ class StorageService {
   // --- EXPORT / IMPORT MASTER DATA VIA WHATSAPP ---
   static Future<String> exportMasterJson() async {
     final data = {
-      'blok': await getBlokList(),
+      'blok_bjr': (await getBlokMasterList()).map((e) => e.toMap()).toList(),
       'pemanen': await getPemanenList(),
       'mandor': await getMandorList(),
       'koperasi': await getKoperasiList(),
@@ -246,8 +263,11 @@ class StorageService {
     try {
       final clean = rawText.trim().replaceFirst('KENCANA_MASTER:', '');
       final map = json.decode(clean) as Map<String, dynamic>;
-      if (map['blok'] != null) {
-        await saveBlokList(List<String>.from(map['blok']));
+      if (map['blok_bjr'] != null) {
+        final bloks = (map['blok_bjr'] as List)
+            .map((e) => BlokMasterConfig.fromMap(e))
+            .toList();
+        await saveBlokMasterList(bloks);
       }
       if (map['pemanen'] != null) {
         await savePemanenList(List<String>.from(map['pemanen']));
