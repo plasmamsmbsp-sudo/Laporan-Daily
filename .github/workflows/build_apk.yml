@@ -21,16 +21,17 @@ jobs:
           flutter-version: '3.24.0'
           channel: 'stable'
 
-      - name: Create Android Project Files if Missing
+      - name: Generate Android Folder
         run: |
-          if [ ! -d "android" ]; then
-            flutter create --platforms=android --org com.kencana.ops .
-          fi
+          rm -rf android
+          flutter create --platforms=android --org com.kencana.ops --project-name kencana_ops_daily .
 
-      - name: Update Android Permissions & MinSDK
+      - name: Configure Android Permissions & SDK
         run: |
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/g' android/app/build.gradle || true
           sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/g' android/app/build.gradle || true
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 34/g' android/app/build.gradle || true
+          sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 34/g' android/app/build.gradle || true
 
       - name: Get Dependencies & Build APK
         run: |
