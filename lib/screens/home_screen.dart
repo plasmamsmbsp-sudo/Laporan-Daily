@@ -119,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
           IconButton(
-            tooltip: 'Pengaturan Master & Item',
+            tooltip: 'Master Data & BJR Blok',
             icon: const Icon(Icons.settings),
             onPressed: () async {
               await Navigator.push(
@@ -207,8 +207,83 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildCardRingkasan(RealisasiLaporan lap) {
+    if (lap.jenisTemplate == JenisTemplate.lhpPanen) {
+      final totalJjg =
+          lap.blokLhpList.fold<int>(0, (s, b) => s + b.totalJjg);
+      final totalBrndl =
+          lap.blokLhpList.fold<double>(0, (s, b) => s + b.totalBrndl);
+      final totalHk =
+          lap.blokLhpList.fold<int>(0, (s, b) => s + b.totalHk);
+      final totalHa =
+          lap.blokLhpList.fold<double>(0, (s, b) => s + b.totalHa);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '• Panen: $totalJjg Jjg | Ha: ${WaFormatterService.fmtNum(totalHa)} \vert{} HK:$totalHk',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          Text(
+            '• Brondolan: ${WaFormatterService.fmtNum(totalBrndl)} kg (${lap.blokLhpList.length} Blok)',
+            style: const TextStyle(fontSize: 12, color: Colors.black87),
+          ),
+        ],
+      );
+    }
+
+    if (lap.jenisTemplate == JenisTemplate.restanPanen) {
+      final r = lap.restanData ?? RestanData();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '• Restan HI: ${r.restanHiJjg} Jjg (${WaFormatterService.fmtNum(r.restanHiKg)} kg)',
+            style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF1B5E20)),
+          ),
+          Text(
+            '• Panen HI: ${r.panenHiJjg} Jjg | Kirim HI: ${r.totalKirimJjg} Jjg \vert{} Terminal:${r.totalTerminalJjg} Jjg',
+            style: const TextStyle(fontSize: 12, color: Colors.black87),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      children: lap.items
+          .map((sub) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '• ${sub.subJudul}: HI${WaFormatterService.fmtNum(sub.actualHi)} | SHI ${WaFormatterService.fmtNum(sub.actualShi)}${sub.satuan}',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    Text(
+                      'Ach ${WaFormatterService.fmtNum(sub.achievement, maxDec: 1)}%',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1B5E20),
+                          fontSize: 13),
+                    ),
+                  ],
+                ),
+              ))
+          .toList(),
+    );
+  }
+
   Widget _buildLaporanCard(RealisasiLaporan lap) {
     final tgl = DateFormat('dd/MM/yyyy').format(lap.tanggal);
+    final isLhpOrRestan = lap.jenisTemplate == JenisTemplate.lhpPanen ||
+        lap.jenisTemplate == JenisTemplate.restanPanen;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 2,
@@ -229,7 +304,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    '${lap.koperasi} • ${lap.namaAktivitas}',
+                    '${lap.koperasi} •${lap.namaAktivitas}',
                     style: const TextStyle(
                       color: Color(0xFF166534),
                       fontWeight: FontWeight.bold,
@@ -290,41 +365,27 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            Text('Mandor: ${lap.mandor}',
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            if (!isLhpOrRestan) ...[
+              const SizedBox(height: 6),
+              Text('Mandor: ${lap.mandor}',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 15)),
+            ],
             const Divider(height: 16),
-            ...lap.items.map((sub) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '• ${sub.subJudul}: HI ${WaFormatterService.fmtNum(sub.actualHi)} | SHI ${WaFormatterService.fmtNum(sub.actualShi)} ${sub.satuan}',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
-                      Text(
-                        'Ach ${WaFormatterService.fmtNum(sub.achievement, maxDec: 1)}%',
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF1B5E20),
-                            fontSize: 13),
-                      ),
-                    ],
-                  ),
-                )),
+            _buildCardRingkasan(lap),
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
                 onPressed: () => _lanjutkanLaporan(lap),
                 icon: const Icon(Icons.fast_forward_rounded, size: 18),
-                label: const Text('Lanjutkan Realisasi (Auto SHI)',
-                    style:
-                        TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                label: Text(
+                  isLhpOrRestan
+                      ? 'Buat Laporan Hari Berikutnya'
+                      : 'Lanjutkan Realisasi (Auto SHI)',
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.bold),
+                ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF1B5E20),
                   side: const BorderSide(color: Color(0xFF1B5E20)),
