@@ -13,7 +13,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabCtrl;
-  List<String> _blokList = [];
+  List<BlokMasterConfig> _blokList = [];
   List<String> _pemanenList = [];
   List<String> _mandorList = [];
   List<String> _koperasiList = [];
@@ -27,7 +27,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _load() async {
-    final b = await StorageService.getBlokList();
+    final b = await StorageService.getBlokMasterList();
     final p = await StorageService.getPemanenList();
     final m = await StorageService.getMandorList();
     final k = await StorageService.getKoperasiList();
@@ -39,6 +39,68 @@ class _SettingsScreenState extends State<SettingsScreen>
       _koperasiList = k;
       _kategoriList = kat;
     });
+  }
+
+  void _blokDialog({int? editIndex}) {
+    final existing = editIndex != null ? _blokList[editIndex] : null;
+    final kodeCtrl = TextEditingController(text: existing?.kodeBlok ?? '');
+    final bjrCtrl = TextEditingController(
+        text: existing != null ? existing.bjr.toString() : '9.0');
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(editIndex != null ? 'Edit Blok & BJR' : 'Tambah Blok & BJR'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: kodeCtrl,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Kode Blok (misal: E006A)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: bjrCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'BJR Blok (kg/jjg)',
+                helperText: 'Otomatis menghitung Kg dari Jjg blok ini',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Batal')),
+          ElevatedButton(
+            onPressed: () async {
+              final kode = kodeCtrl.text.trim();
+              final bjr =
+                  double.tryParse(bjrCtrl.text.replaceAll(',', '.')) ?? 9.0;
+              if (kode.isEmpty) return;
+
+              if (editIndex != null) {
+                _blokList[editIndex] =
+                    BlokMasterConfig(kodeBlok: kode, bjr: bjr);
+              } else {
+                _blokList.add(BlokMasterConfig(kodeBlok: kode, bjr: bjr));
+              }
+              await StorageService.saveBlokMasterList(_blokList);
+              setState(() {});
+              if (mounted) Navigator.pop(context);
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _tambahTextDialog(String title, String hint, Function(String) onSave) {
@@ -167,8 +229,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       ),
     );
   }
-
-  Future<void> _exportMasterWa() async {
+    Future<void> _exportMasterWa() async {
     final payload = await StorageService.exportMasterJson();
     await Share.share(payload);
   }
@@ -199,7 +260,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(ok
-                        ? 'Master Blok, Pemanen, Mandor & Koperasi berhasil di-import!'
+                        ? 'Master Blok & BJR, Pemanen, Mandor berhasil di-import!'
                         : 'Format teks tidak valid!'),
                   ),
                 );
@@ -217,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Master Data & Pengaturan'),
+        title: const Text('Master Data & BJR Blok'),
         actions: [
           IconButton(
             tooltip: 'Bagikan Master Data ke WA',
@@ -237,7 +298,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
           tabs: const [
-            Tab(text: 'Blok'),
+            Tab(text: 'Blok & BJR'),
             Tab(text: 'Pemanen'),
             Tab(text: 'Mandor'),
             Tab(text: 'Koperasi'),
@@ -248,22 +309,50 @@ class _SettingsScreenState extends State<SettingsScreen>
       body: TabBarView(
         controller: _tabCtrl,
         children: [
-          // TAB 1: BLOK
-          _buildSimpleMasterList(
-            items: _blokList,
-            icon: Icons.grid_on_rounded,
-            btnLabel: 'Tambah Kode Blok (misal: E006A)',
-            onAdd: () => _tambahTextDialog(
-                'Tambah Blok', 'Contoh: E006A atau E.0010A', (val) async {
-              _blokList.add(val);
-              await StorageService.saveBlokList(_blokList);
-              setState(() {});
-            }),
-            onDelete: (idx) async {
-              _blokList.removeAt(idx);
-              await StorageService.saveBlokList(_blokList);
-              setState(() {});
-            },
+          // TAB 1: BLOK & BJR
+          ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              ElevatedButton.icon(
+                onPressed: () => _blokDialog(),
+                icon: const Icon(Icons.add),
+                label: const Text('Tambah Blok & Setting BJR'),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1B5E20),
+                    foregroundColor: Colors.white),
+              ),
+              const SizedBox(height: 12),
+              ..._blokList.asMap().entries.map((entry) {
+                final b = entry.value;
+                return Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.grid_on_rounded,
+                        color: Color(0xFF1B5E20)),
+                    title: Text('Blok ${b.kodeBlok}',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text('BJR: ${b.bjr.toStringAsFixed(2)} kg/jjg'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Edit BJR',
+                          icon: const Icon(Icons.edit, color: Colors.orange),
+                          onPressed: () => _blokDialog(editIndex: entry.key),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete, color: Colors.red),
+                          onPressed: () async {
+                            _blokList.removeAt(entry.key);
+                            await StorageService.saveBlokMasterList(_blokList);
+                            setState(() {});
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ],
           ),
 
           // TAB 2: PEMANEN
@@ -302,7 +391,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             },
           ),
 
-          // TAB 4: KOPERASI / UNIT
+          // TAB 4: KOPERASI
           _buildSimpleMasterList(
             items: _koperasiList,
             icon: Icons.business,
