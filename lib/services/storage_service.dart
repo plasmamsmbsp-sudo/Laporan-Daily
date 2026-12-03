@@ -16,6 +16,29 @@ class StorageService {
     return list;
   }
 
+  // Ambil laporan terakhir berdasarkan kategori, koperasi, dan mandor
+  static Future<RealisasiLaporan?> getLatestLaporan({
+    required String kategoriId,
+    required String koperasi,
+    required String mandor,
+  }) async {
+    final list = await getLaporanList();
+    try {
+      return list.firstWhere(
+        (e) =>
+            e.kategoriId == kategoriId &&
+            e.koperasi == koperasi &&
+            e.mandor == mandor,
+      );
+    } catch (_) {
+      try {
+        return list.firstWhere((e) => e.kategoriId == kategoriId);
+      } catch (_) {
+        return null;
+      }
+    }
+  }
+
   static Future<void> saveLaporan(RealisasiLaporan item) async {
     final prefs = await SharedPreferences.getInstance();
     final list = await getLaporanList();
