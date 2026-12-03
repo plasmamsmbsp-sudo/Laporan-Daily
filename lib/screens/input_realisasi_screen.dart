@@ -148,7 +148,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
       _subControllers.clear();
       for (final item in prev.items) {
         final nextTargetShi = item.targetShi + item.targetPerHari;
-        final nextSisaHari = (item.sisaHari - 1) < 0 ? 0 : (item.sisaHari - 1);
+        final double nextSisaHari = (item.sisaHari - 1) < 0 ? 0.0 : (item.sisaHari - 1);
         _subControllers.add(_SubFormController(
           subJudul: item.subJudul,
           periode: item.periodeLabel,
