@@ -318,3 +318,22 @@ class KategoriPekerjaanConfig {
         defaultSubItems: List<String>.from(map['defaultSubItems'] ?? []),
       );
 }
+class BlokMasterConfig {
+  String kodeBlok;
+  double bjr;
+
+  BlokMasterConfig({
+    required this.kodeBlok,
+    required this.bjr,
+  });
+
+  Map<String, dynamic> toMap() => {
+        'kodeBlok': kodeBlok,
+        'bjr': bjr,
+      };
+
+  factory BlokMasterConfig.fromMap(Map<String, dynamic> map) => BlokMasterConfig(
+        kodeBlok: map['kodeBlok'] ?? '',
+        bjr: (map['bjr'] ?? 9.0).toDouble(),
+      );
+}
