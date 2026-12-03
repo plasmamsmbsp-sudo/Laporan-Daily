@@ -18,9 +18,133 @@ class WaFormatterService {
         return _formatPemupukanOrSingle(data);
       case JenisTemplate.multiSubTarget:
         return _formatChemisMulti(data);
+      case JenisTemplate.lhpPanen:
+        return _formatLhpPanen(data);
+      case JenisTemplate.restanPanen:
+        return _formatRestanPanen(data);
     }
   }
 
+  // FORMAT 4: LAPORAN HARIAN PANEN (LHP)
+  static String _formatLhpPanen(RealisasiLaporan data) {
+    final hari = DateFormat('EEEE', 'id_ID').format(data.tanggal).toLowerCase();
+    final tgl = DateFormat('dd-MM-yyyy').format(data.tanggal);
+
+    final totalJjg =
+        data.blokLhpList.fold<int>(0, (sum, b) => sum + b.totalJjg);
+    final totalBrndl =
+        data.blokLhpList.fold<double>(0, (sum, b) => sum + b.totalBrndl);
+    final totalHk = data.blokLhpList.fold<int>(0, (sum, b) => sum + b.totalHk);
+
+    final kopClean = data.koperasi
+        .replaceAll('KOP.', '')
+        .replaceAll('KOP', '')
+        .trim();
+
+    final sb = StringBuffer();
+    sb.writeln('Laporan harian panen (LHP)');
+    sb.writeln('Hari/Tgl : $hari $tgl');
+    sb.writeln('Hasil panen :${totalJjg}jg');
+    sb.writeln('Hasil brndl :${fmtNum(totalBrndl)}kg');
+    sb.writeln('Hk :$totalHk');
+    sb.writeln('');
+    sb.writeln('');
+    sb.writeln('Kop :$kopClean');
+    sb.writeln('');
+
+    bool scoutHeaderShown = false;
+
+    for (final blok in data.blokLhpList) {
+      if (blok.isScoutHarvesting && !scoutHeaderShown) {
+        sb.writeln('(Scout harvesting)');
+        scoutHeaderShown = true;
+      }
+      sb.writeln('Blok :${blok.kodeBlok}');
+      sb.writeln('Jjg :${blok.totalJjg}');
+      sb.writeln('Hk :${blok.totalHk}');
+      sb.writeln('Ha :${fmtNum(blok.totalHa)}');
+      sb.writeln('                   Jjg     Ha     Brndl');
+
+      for (int i = 0; i < blok.pemanenList.length; i++) {
+        final p = blok.pemanenList[i];
+        final namaPad = '${i + 1}.${p.nama}'.padRight(13);
+        final jjgPad = '${p.jjg}'.padRight(7);
+        final haPad = fmtNum(p.ha).padRight(9);
+        final brndlStr = p.brndl > 0 ? '${fmtNum(p.brndl)}kg' : '';
+        sb.writeln('$namaPad:$jjgPad$haPad$brndlStr'.trimRight());
+      }
+      sb.writeln('');
+      sb.writeln('');
+    }
+
+    if (data.catatan.isNotEmpty) {
+      sb.writeln('Catatan: ${data.catatan}');
+    }
+    return sb.toString().trim();
+  }
+
+  // FORMAT 5: RESTAN DAN PANEN
+  static String _formatRestanPanen(RealisasiLaporan data) {
+    final r = data.restanData ?? RestanData();
+    final hari = DateFormat('EEEE', 'id_ID').format(data.tanggal);
+    final hariCap = hari[0].toUpperCase() + hari.substring(1);
+    final tgl = DateFormat('dd-MM-yyyy').format(data.tanggal);
+    final kopClean = data.koperasi
+        .replaceAll('KOP.', '')
+        .replaceAll('KOP', '')
+        .trim();
+
+    final kmrnKgStr =
+        r.restanKmrnKg > 0 ? '${fmtNum(r.restanKmrnKg)}kg' : ' - kg';
+    final kirimJjgStr = r.totalKirimJjg > 0 ? '${r.totalKirimJjg}' : '-';
+    final kirimKgStr =
+        r.totalKirimKg > 0 ? '${fmtNum(r.totalKirimKg)}kg' : '- kg';
+
+    final sb = StringBuffer();
+    sb.writeln('Restan dan panen ');
+    sb.writeln('Hari/Tgl : $hariCap, $tgl');
+    sb.writeln('');
+    sb.writeln('');
+    sb.writeln('Kop :$kopClean');
+    sb.writeln('');
+    sb.writeln('Restan kmrn :${r.restanKmrnJjg} jjg ($kmrnKgStr)');
+    sb.writeln('Panen HI    : ${r.panenHiJjg} jjg (${fmtNum(r.panenHiKg)}kg)');
+    sb.writeln('');
+    sb.writeln('Kirim Hi : $kirimJjgStr jjg ($kirimKgStr)');
+    if (r.kirimList.isEmpty) {
+      sb.writeln('• Blok : .... Jjg ... /est ...');
+    } else {
+      for (final k in r.kirimList) {
+        sb.writeln('• Blok : ${k.blok} Jjg ${k.jjg} /est ${fmtNum(k.kg)}kg');
+      }
+    }
+    sb.writeln('');
+    sb.writeln('Restan Hi : ${r.restanHiJjg}jjg (${fmtNum(r.restanHiKg)}kg)');
+    sb.writeln('Brondol : ${fmtNum(r.brondolKg)}kg');
+    sb.writeln('');
+    sb.writeln('');
+    sb.writeln('√ Blok restan :');
+    sb.writeln('');
+    for (int i = 0; i < r.blokRestanList.length; i++) {
+      final b = r.blokRestanList[i];
+      final numPad = '${i + 1}.${b.blok}'.padRight(11);
+      sb.writeln('  $numPad=${b.jjg} jjg (${fmtNum(b.kg)} kg)');
+    }
+    sb.writeln('');
+    sb.writeln('');
+    sb.writeln('√ Restan terminal = ${r.totalTerminalJjg} jjg');
+    for (int i = 0; i < r.terminalRestanList.length; i++) {
+      final t = r.terminalRestanList[i];
+      sb.writeln('  ${i + 1}.${t.blok} = ${t.jjg}jjg');
+    }
+
+    if (data.catatan.isNotEmpty) {
+      sb.writeln('\nCatatan: ${data.catatan}');
+    }
+    return sb.toString().trim();
+  }
+
+  // FORMAT 1: PANEN TARGET
   static String _formatPanen(RealisasiLaporan data) {
     final tgl = DateFormat('dd/MM/yyyy').format(data.tanggal);
     final sb = StringBuffer();
@@ -79,6 +203,7 @@ class WaFormatterService {
     return sb.toString().trim();
   }
 
+  // FORMAT 2: PEMUPUKAN / SINGLE TARGET
   static String _formatPemupukanOrSingle(RealisasiLaporan data) {
     final tgl = DateFormat('dd/MM/yyyy').format(data.tanggal);
     final item = data.items.first;
@@ -114,6 +239,7 @@ class WaFormatterService {
     return sb.toString().trim();
   }
 
+  // FORMAT 3: CHEMIS MULTI SUB
   static String _formatChemisMulti(RealisasiLaporan data) {
     final tgl = DateFormat('dd-MM-yyyy').format(data.tanggal);
     final sb = StringBuffer();
