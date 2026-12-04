@@ -27,7 +27,7 @@ jobs:
           cache: true
 
       - name: Generate Android Folder
-        run: flutter create .
+        run: flutter create --project-name kencana_ops_daily .
 
       - name: Configure Android Permissions, SDK & Kotlin 1.9.24
         run: |
