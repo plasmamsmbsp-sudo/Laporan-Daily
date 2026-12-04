@@ -200,36 +200,7 @@ class StorageService {
     return list;
   }
 
-  static Future<void> saveLaporan(RealisasiLaporan laporan) async {
-    final user = await CloudSyncService.getDeviceUserName();
-    laporan.updatedBy = user;
-    laporan.updatedAtIso = DateTime.now().toIso8601String();
-
-    final list = await getLaporanList();
-    final idx = list.indexWhere((e) => e.id == laporan.id);
-    if (idx >= 0) {
-      list[idx] = laporan;
-    } else {
-      list.insert(0, laporan);
-    }
-    await replaceAllLaporan(list);
-    CloudSyncService.pushLaporanToCloud(laporan);
-  }
-
-  static Future<void> replaceAllLaporan(List<RealisasiLaporan> list) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _keyLaporan,
-      json.encode(list.map((e) => e.toMap()).toList()),
-    );
-  }
-
-  static Future<void> deleteLaporan(String id) async {
-    final list = await getLaporanList();
-    list.removeWhere((e) => e.id == id);
-    await replaceAllLaporan(list);
-    CloudSyncService.deleteLaporanFromCloud(id);
-      static Future<RealisasiLaporan?> getLatestLaporan({
+  static Future<RealisasiLaporan?> getLatestLaporan({
     String? kategoriId,
     String? koperasi,
   }) async {
@@ -267,6 +238,35 @@ class StorageService {
     }
     return null;
   }
-    
+
+  static Future<void> saveLaporan(RealisasiLaporan laporan) async {
+    final user = await CloudSyncService.getDeviceUserName();
+    laporan.updatedBy = user;
+    laporan.updatedAtIso = DateTime.now().toIso8601String();
+
+    final list = await getLaporanList();
+    final idx = list.indexWhere((e) => e.id == laporan.id);
+    if (idx >= 0) {
+      list[idx] = laporan;
+    } else {
+      list.insert(0, laporan);
+    }
+    await replaceAllLaporan(list);
+    CloudSyncService.pushLaporanToCloud(laporan);
+  }
+
+  static Future<void> replaceAllLaporan(List<RealisasiLaporan> list) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _keyLaporan,
+      json.encode(list.map((e) => e.toMap()).toList()),
+    );
+  }
+
+  static Future<void> deleteLaporan(String id) async {
+    final list = await getLaporanList();
+    list.removeWhere((e) => e.id == id);
+    await replaceAllLaporan(list);
+    CloudSyncService.deleteLaporanFromCloud(id);
   }
 }
