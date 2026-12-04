@@ -6,6 +6,7 @@ enum JenisTemplate {
   multiSubTarget,
   lhpPanen,
   restanPanen,
+  lhpRestanGabungan, // Format ke-6: LHP + Restan Blok & Terminal (Jjg & Kg lengkap)
 }
 
 class PemanenLhpItem {
@@ -92,6 +93,7 @@ class RestanData {
   int panenHiJjg;
   double panenHiKg;
   double brondolKg;
+  List<RestanBlokEntry> panenPerBlokList;
   List<RestanBlokEntry> kirimList;
   List<RestanBlokEntry> blokRestanList;
   List<RestanBlokEntry> terminalRestanList;
@@ -102,6 +104,7 @@ class RestanData {
     this.panenHiJjg = 0,
     this.panenHiKg = 0,
     this.brondolKg = 0,
+    this.panenPerBlokList = const [],
     this.kirimList = const [],
     this.blokRestanList = const [],
     this.terminalRestanList = const [],
@@ -110,12 +113,15 @@ class RestanData {
   int get totalKirimJjg => kirimList.fold(0, (s, e) => s + e.jjg);
   double get totalKirimKg => kirimList.fold(0.0, (s, e) => s + e.kg);
 
-  int get restanHiJjg => restanKmrnJjg + panenHiJjg - totalKirimJjg;
-  double get restanHiKg =>
-      blokRestanList.fold(0.0, (s, e) => s + e.kg) +
-      terminalRestanList.fold(0.0, (s, e) => s + e.kg);
+  int get totalBlokRestanJjg => blokRestanList.fold(0, (s, e) => s + e.jjg);
+  double get totalBlokRestanKg => blokRestanList.fold(0.0, (s, e) => s + e.kg);
 
   int get totalTerminalJjg => terminalRestanList.fold(0, (s, e) => s + e.jjg);
+  double get totalTerminalKg =>
+      terminalRestanList.fold(0.0, (s, e) => s + e.kg);
+
+  int get restanHiJjg => totalBlokRestanJjg + totalTerminalJjg;
+  double get restanHiKg => totalBlokRestanKg + totalTerminalKg;
 
   Map<String, dynamic> toMap() => {
         'restanKmrnJjg': restanKmrnJjg,
@@ -123,6 +129,7 @@ class RestanData {
         'panenHiJjg': panenHiJjg,
         'panenHiKg': panenHiKg,
         'brondolKg': brondolKg,
+        'panenPerBlokList': panenPerBlokList.map((e) => e.toMap()).toList(),
         'kirimList': kirimList.map((e) => e.toMap()).toList(),
         'blokRestanList': blokRestanList.map((e) => e.toMap()).toList(),
         'terminalRestanList':
@@ -135,6 +142,9 @@ class RestanData {
         panenHiJjg: map['panenHiJjg'] ?? 0,
         panenHiKg: (map['panenHiKg'] ?? 0).toDouble(),
         brondolKg: (map['brondolKg'] ?? 0).toDouble(),
+        panenPerBlokList: List<RestanBlokEntry>.from(
+            (map['panenPerBlokList'] ?? [])
+                .map((x) => RestanBlokEntry.fromMap(x))),
         kirimList: List<RestanBlokEntry>.from(
             (map['kirimList'] ?? []).map((x) => RestanBlokEntry.fromMap(x))),
         blokRestanList: List<RestanBlokEntry>.from((map['blokRestanList'] ?? [])
@@ -144,7 +154,6 @@ class RestanData {
                 .map((x) => RestanBlokEntry.fromMap(x))),
       );
 }
-
 class SubRealisasiItem {
   String subJudul;
   String periodeLabel;
@@ -234,6 +243,9 @@ class RealisasiLaporan {
   List<BlokLhpItem> blokLhpList;
   RestanData? restanData;
   String catatan;
+  bool isLockedByHost;
+  String updatedBy;
+  String updatedAtIso;
 
   RealisasiLaporan({
     required this.id,
@@ -247,7 +259,10 @@ class RealisasiLaporan {
     this.blokLhpList = const [],
     this.restanData,
     this.catatan = '',
-  });
+    this.isLockedByHost = false,
+    this.updatedBy = 'User',
+    String? updatedAtIso,
+  }) : updatedAtIso = updatedAtIso ?? DateTime.now().toIso8601String();
 
   Map<String, dynamic> toMap() => {
         'id': id,
@@ -261,6 +276,9 @@ class RealisasiLaporan {
         'blokLhpList': blokLhpList.map((x) => x.toMap()).toList(),
         'restanData': restanData?.toMap(),
         'catatan': catatan,
+        'isLockedByHost': isLockedByHost,
+        'updatedBy': updatedBy,
+        'updatedAtIso': updatedAtIso,
       };
 
   factory RealisasiLaporan.fromMap(Map<String, dynamic> map) => RealisasiLaporan(
@@ -279,6 +297,10 @@ class RealisasiLaporan {
             ? RestanData.fromMap(map['restanData'])
             : null,
         catatan: map['catatan'] ?? '',
+        isLockedByHost: map['isLockedByHost'] ?? false,
+        updatedBy: map['updatedBy'] ?? 'User',
+        updatedAtIso:
+            map['updatedAtIso'] ?? DateTime.now().toIso8601String(),
       );
 
   String toJson() => json.encode(toMap());
@@ -318,6 +340,7 @@ class KategoriPekerjaanConfig {
         defaultSubItems: List<String>.from(map['defaultSubItems'] ?? []),
       );
 }
+
 class BlokMasterConfig {
   String kodeBlok;
   double bjr;
