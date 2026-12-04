@@ -47,3 +47,9 @@ jobs:
           name: Kencana-Ops-Daily-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           
+      - name: Simpan Kunci Tanda Tangan Permanen (Auto-Update)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: kencana-permanent-signing-key-v1
+          
