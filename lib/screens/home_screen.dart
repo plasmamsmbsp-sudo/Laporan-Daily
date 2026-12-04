@@ -7,6 +7,7 @@ import '../services/excel_service.dart';
 import '../services/storage_service.dart';
 import '../services/wa_formatter_service.dart';
 import '../widgets/poster_generator_sheet.dart';
+import '../widgets/sync_laporan_dialog.dart';
 import 'input_realisasi_screen.dart';
 import 'settings_screen.dart';
 
@@ -94,16 +95,26 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Text('REALISASI HARIAN',
                       style:
-                          TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                          TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
                   Text('PT Kencana Agri • Plasma Wanggarasi',
                       style:
-                          TextStyle(fontSize: 11, color: Color(0xFFFEF08A))),
+                          TextStyle(fontSize: 10, color: Color(0xFFFEF08A))),
                 ],
               ),
             ),
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Import Data dari HP Lain',
+            icon: const Icon(Icons.download_for_offline_rounded),
+            onPressed: () {
+              SyncLaporanDialog.showImportDialog(
+                context,
+                onImported: _loadData,
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Export Rekap Excel',
             icon: const Icon(Icons.table_view_rounded),
@@ -118,16 +129,46 @@ class _HomeScreenState extends State<HomeScreen> {
               ExcelService.exportToExcel(_laporanList);
             },
           ),
-          IconButton(
-            tooltip: 'Master Data & BJR Blok',
-            icon: const Icon(Icons.settings),
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SettingsScreen()),
-              );
-              _loadData();
+          PopupMenuButton<String>(
+            tooltip: 'Menu Lainnya',
+            onSelected: (val) async {
+              if (val == 'share_all') {
+                SyncLaporanDialog.showShareOptions(
+                  context,
+                  targetList: _laporanList,
+                  title: 'Share Semua Data Realisasi ke HP Lain',
+                );
+              } else if (val == 'settings') {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                );
+                _loadData();
+              }
             },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'settings',
+                child: Row(
+                  children: [
+                    Icon(Icons.settings, color: Color(0xFF1B5E20), size: 20),
+                    SizedBox(width: 8),
+                    Text('Master Data & BJR Blok'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'share_all',
+                child: Row(
+                  children: [
+                    Icon(Icons.send_to_mobile,
+                        color: Color(0xFF1B5E20), size: 20),
+                    SizedBox(width: 8),
+                    Text('Share Semua Data ke HP Lain'),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -158,7 +199,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         const Text('Belum ada laporan realisasi hari ini',
                             style: TextStyle(color: Colors.grey)),
                         const SizedBox(height: 8),
-                        const Text('Tekan tombol + Input Realisasi di bawah',
+                        const Text(
+                            'Tekan + Input Realisasi atau ikon Import di atas',
                             style: TextStyle(fontSize: 12, color: Colors.grey)),
                       ],
                     ),
@@ -187,8 +229,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  Widget _chipFilter(String label) {
+   Widget _chipFilter(String label) {
     final active = _filterKategori == label;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -221,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '• Panen: $totalJjg Jjg | Ha: ${WaFormatterService.fmtNum(totalHa)} \vert{} HK:$totalHk',
+            '• Panen: $totalJjg Jjg | Ha: ${WaFormatterService.fmtNum(totalHa)} | HK: $totalHk',
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           Text(
@@ -245,7 +286,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: Color(0xFF1B5E20)),
           ),
           Text(
-            '• Panen HI: ${r.panenHiJjg} Jjg | Kirim HI: ${r.totalKirimJjg} Jjg \vert{} Terminal:${r.totalTerminalJjg} Jjg',
+            '• Panen HI: ${r.panenHiJjg} Jjg | Kirim HI: ${r.totalKirimJjg} Jjg | Terminal: ${r.totalTerminalJjg} Jjg',
             style: const TextStyle(fontSize: 12, color: Colors.black87),
           ),
         ],
@@ -261,7 +302,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        '• ${sub.subJudul}: HI${WaFormatterService.fmtNum(sub.actualHi)} | SHI ${WaFormatterService.fmtNum(sub.actualShi)}${sub.satuan}',
+                        '• ${sub.subJudul}: HI ${WaFormatterService.fmtNum(sub.actualHi)} | SHI ${WaFormatterService.fmtNum(sub.actualShi)} ${sub.satuan}',
                         style: const TextStyle(fontSize: 13),
                       ),
                     ),
@@ -304,7 +345,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    '${lap.koperasi} •${lap.namaAktivitas}',
+                    '${lap.koperasi} • ${lap.namaAktivitas}',
                     style: const TextStyle(
                       color: Color(0xFF166534),
                       fontWeight: FontWeight.bold,
@@ -319,7 +360,13 @@ class _HomeScreenState extends State<HomeScreen> {
                             fontSize: 12, color: Colors.black54)),
                     PopupMenuButton<String>(
                       onSelected: (val) async {
-                        if (val == 'continue') {
+                        if (val == 'share_device') {
+                          SyncLaporanDialog.showShareOptions(
+                            context,
+                            targetList: [lap],
+                            title: 'Kirim Laporan Ini ke HP Lain',
+                          );
+                        } else if (val == 'continue') {
                           await _lanjutkanLaporan(lap);
                         } else if (val == 'copy') {
                           final txt =
@@ -347,11 +394,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       },
                       itemBuilder: (_) => const [
                         PopupMenuItem(
-                            value: 'continue',
-                            child: Text('Lanjutkan Hari Berikutnya',
+                            value: 'share_device',
+                            child: Text('Kirim Data ke HP Lain (File / WA)',
                                 style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    color: Color(0xFF1B5E20)))),
+                                    color: Color(0xFF15803D)))),
+                        PopupMenuItem(
+                            value: 'continue',
+                            child: Text('Lanjutkan Hari Berikutnya')),
                         PopupMenuItem(
                             value: 'copy', child: Text('Salin Teks WA')),
                         PopupMenuItem(value: 'edit', child: Text('Edit Data')),
