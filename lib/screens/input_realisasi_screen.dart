@@ -1531,16 +1531,21 @@ class _SubFormController {
     );
   }
 
-  SubRealisasiItem toItem() {
+    SubRealisasiItem toItem() {
     double p(TextEditingController c) =>
         double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
+    final tBulan = p(targetBulanCtrl);
+    final hk = p(hkEfektifCtrl);
+    final tPerHari = hk > 0 ? (tBulan / hk) : 0.0;
+
     return SubRealisasiItem(
       subJudul: subJudulCtrl.text.trim(),
       periodeLabel: periodeCtrl.text.trim(),
       ketHari: ketHariCtrl.text.trim(),
       satuan: satuanCtrl.text.trim(),
-      targetBulan: p(targetBulanCtrl),
-      hariKerjaEfektif: p(hkEfektifCtrl),
+      targetBulan: tBulan,
+      hariKerjaEfektif: hk,
+      targetPerHari: tPerHari,
       targetShi: p(targetShiCtrl),
       actualHi: p(actualHiCtrl),
       actualShi: p(actualShiCtrl),
@@ -1587,8 +1592,8 @@ class _PemanenForm {
         haCtrl = TextEditingController(text: ha),
         brndlCtrl = TextEditingController(text: brndl);
 
-  PemanenItem toPemanen() {
-    return PemanenItem(
+  PemanenLhpItem toPemanen() {
+    return PemanenLhpItem(
       nama: nama,
       jjg: int.tryParse(jjgCtrl.text) ?? 0,
       ha: double.tryParse(haCtrl.text.replaceAll(',', '.')) ?? 0,
