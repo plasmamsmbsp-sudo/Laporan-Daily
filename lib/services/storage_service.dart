@@ -229,5 +229,44 @@ class StorageService {
     list.removeWhere((e) => e.id == id);
     await replaceAllLaporan(list);
     CloudSyncService.deleteLaporanFromCloud(id);
+      static Future<RealisasiLaporan?> getLatestLaporan({
+    String? kategoriId,
+    String? koperasi,
+  }) async {
+    final list = await getLaporanList();
+    for (final e in list) {
+      if (kategoriId != null && e.kategoriId != kategoriId) continue;
+      if (koperasi != null && e.koperasi != koperasi) continue;
+      return e;
+    }
+    return null;
+  }
+
+  static Future<RealisasiLaporan?> getLatestRestanByKoperasi(
+      String koperasi) async {
+    final list = await getLaporanList();
+    for (final e in list) {
+      if (e.koperasi == koperasi &&
+          (e.jenisTemplate == JenisTemplate.restanPanen ||
+              e.jenisTemplate == JenisTemplate.lhpRestanGabungan)) {
+        return e;
+      }
+    }
+    return null;
+  }
+
+  static Future<RealisasiLaporan?> getLatestLhpByKoperasi(
+      String koperasi) async {
+    final list = await getLaporanList();
+    for (final e in list) {
+      if (e.koperasi == koperasi &&
+          (e.jenisTemplate == JenisTemplate.lhpPanen ||
+              e.jenisTemplate == JenisTemplate.lhpRestanGabungan)) {
+        return e;
+      }
+    }
+    return null;
+  }
+    
   }
 }
