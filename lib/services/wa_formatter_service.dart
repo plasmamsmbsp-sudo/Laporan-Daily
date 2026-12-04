@@ -11,19 +11,21 @@ class WaFormatterService {
   }
 
   static String generateWhatsAppText(RealisasiLaporan data) {
-    switch (data.jenisTemplate) {
+        switch (data.jenisTemplate) {
       case JenisTemplate.panenDual:
-        return _formatPanen(data);
+        return _formatPanenDual(data);
       case JenisTemplate.singleTarget:
-        return _formatPemupukanOrSingle(data);
+        return _formatSingleTarget(data);
       case JenisTemplate.multiSubTarget:
-        return _formatChemisMulti(data);
+        return _formatMultiSubTarget(data);
       case JenisTemplate.lhpPanen:
         return _formatLhpPanen(data);
       case JenisTemplate.restanPanen:
         return _formatRestanPanen(data);
-    }
-  }
+      case JenisTemplate.lhpRestanGabungan:      // <-- TAMBAHKAN 2 BARIS INI
+        return _formatLhpRestanGabungan(data); // <--
+        }
+    
 
   // FORMAT 4: LAPORAN HARIAN PANEN (LHP)
   static String _formatLhpPanen(RealisasiLaporan data) {
