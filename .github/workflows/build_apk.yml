@@ -32,9 +32,20 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "platforms;android-34" "build-tools;34.0.0"
           flutter create --project-name kencana_ops_daily .
 
-      - name: Configure Android Permissions
+            - name: Configure Android Permissions
         run: |
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          txt = open(p).read()
+          perms = """    <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+          """
+          if "android.permission.INTERNET" not in txt:
+              txt = txt.replace("<application", perms + "    <application", 1)
+              open(p, "w").write(txt)
+          '
+          cat android/app/src/main/AndroidManifest.xml
+          
 
       - name: Get Dependencies, Generate Launcher Icon & Build APK
         run: |
