@@ -26,24 +26,15 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Generate Android Folder
-        run: flutter create --project-name kencana_ops_daily .
+      - name: Fix Android SDK 35 & Generate Android Folder
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --uninstall "platforms;android-35" || true
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "platforms;android-34" "build-tools;34.0.0"
+          flutter create --project-name kencana_ops_daily .
 
-      - name: Configure Android Permissions & Force SDK 34
+      - name: Configure Android Permissions
         run: |
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <application|' android/app/src/main/AndroidManifest.xml
-          cat << 'EOF' >> android/build.gradle
-
-          subprojects {
-              afterEvaluate { project ->
-                  if (project.hasProperty('android')) {
-                      project.android {
-                          compileSdkVersion 34
-                      }
-                  }
-              }
-          }
-          EOF
 
       - name: Get Dependencies, Generate Launcher Icon & Build APK
         run: |
