@@ -7,13 +7,16 @@ import 'storage_service.dart';
 class CloudSyncService {
   static const String _defaultSupabaseUrl =
       'https://gpqjnftmvbhmbjjbwroa.supabase.co';
-  static const String _defaultSupabaseAnonKey = 'sb_publishable_JYCCxTQIYubHth9zKMKB3w_JpxIvwwD';
+  static const String _defaultSupabaseAnonKey =
+      'sb_publishable_JYCCxTQIYubHth9zKMKB3w_JpxIvwwD';
 
   static const String _keyCloudUrl = 'kencana_supabase_url_v1';
   static const String _keyCloudAnon = 'kencana_supabase_anon_v1';
   static const String _keyIsHostMode = 'kencana_is_host_mode_v1';
   static const String _keyHostPin = 'kencana_host_pin_v1';
   static const String _keyDeviceRoleName = 'kencana_device_role_name_v1';
+
+  static String lastSyncError = '';
 
   static Future<String> getCloudUrl() async {
     final prefs = await SharedPreferences.getInstance();
@@ -75,18 +78,24 @@ class CloudSyncService {
     await prefs.setString(_keyDeviceRoleName, name.trim());
   }
 
-  static Map<String, String> _headers(String anonKey) => {
-        'apikey': anonKey,
-        'Authorization': 'Bearer $anonKey',
-        'Content-Type': 'application/json',
-        'Prefer': 'resolution=merge-duplicates',
-      };
+  static Map<String, String> _headers(String anonKey) {
+    final h = <String, String>{
+      'apikey': anonKey,
+      'Content-Type': 'application/json',
+      'Prefer': 'resolution=merge-duplicates',
+    };
+    if (anonKey.startsWith('eyJ')) {
+      h['Authorization'] = 'Bearer $anonKey';
+    }
+    return h;
+  }
 
   static Future<bool> pushLaporanToCloud(RealisasiLaporan lap) async {
     try {
       final url = await getCloudUrl();
       final key = await getAnonKey();
       if (url.isEmpty || key.isEmpty || key == 'TEMPEL_ANON_KEY_DISINI') {
+        lastSyncError = 'URL/Key Supabase kosong';
         return false;
       }
 
@@ -102,10 +111,16 @@ class CloudSyncService {
               'is_locked': lap.isLockedByHost,
             }),
           )
-          .timeout(const Duration(seconds: 12));
+          .timeout(const Duration(seconds: 15));
 
-      return res.statusCode == 200 || res.statusCode == 201;
-    } catch (_) {
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        lastSyncError = '';
+        return true;
+      }
+      lastSyncError = 'HTTP ${res.statusCode}: ${res.body}';
+      return false;
+    } catch (e) {
+      lastSyncError = e.toString();
       return false;
     }
   }
@@ -121,7 +136,7 @@ class CloudSyncService {
       final endpoint = Uri.parse('$url/rest/v1/laporan_realisasi?id=eq.$id');
       final res = await http
           .delete(endpoint, headers: _headers(key))
-          .timeout(const Duration(seconds: 12));
+          .timeout(const Duration(seconds: 15));
 
       return res.statusCode == 200 || res.statusCode == 204;
     } catch (_) {
@@ -134,6 +149,7 @@ class CloudSyncService {
       final url = await getCloudUrl();
       final key = await getAnonKey();
       if (url.isEmpty || key.isEmpty || key == 'TEMPEL_ANON_KEY_DISINI') {
+        lastSyncError = 'URL/Key Supabase kosong';
         return -1;
       }
 
@@ -143,7 +159,12 @@ class CloudSyncService {
           .get(endpoint, headers: _headers(key))
           .timeout(const Duration(seconds: 15));
 
-      if (res.statusCode != 200) return -1;
+      if (res.statusCode != 200) {
+        lastSyncError = 'HTTP ${res.statusCode}: ${res.body}';
+        return -1;
+      }
+
+      lastSyncError = '';
       final rows = json.decode(res.body) as List;
 
       final localList = await StorageService.getLaporanList();
@@ -180,7 +201,8 @@ class CloudSyncService {
         ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
       await StorageService.replaceAllLaporan(sorted);
       return updatedCount;
-    } catch (_) {
+    } catch (e) {
+      lastSyncError = e.toString();
       return -1;
     }
   }
