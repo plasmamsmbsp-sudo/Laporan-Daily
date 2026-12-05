@@ -28,13 +28,12 @@ jobs:
           flutter-version: '3.27.4'
           channel: 'stable'
 
-      - name: Generate Android v2 Project & Keystore Permanen
+      - name: Siapkan Keystore Permanen (Gratis)
         run: |
-          flutter create --platforms=android .
-          mkdir -p android/app/keystore
-          if [ ! -f android/app/keystore/plasma-release.jks ]; then
+          mkdir -p keystore
+          if [ ! -f keystore/plasma-release.jks ]; then
             keytool -genkey -v \
-              -keystore android/app/keystore/plasma-release.jks \
+              -keystore keystore/plasma-release.jks \
               -storetype JKS \
               -keyalg RSA \
               -keysize 2048 \
@@ -48,8 +47,22 @@ jobs:
             echo "NEW_KEYSTORE=false" >> $GITHUB_ENV
           fi
 
-      - name: Konfigurasi Signing Release di Gradle
+      - name: Simpan Kunci Tanda Tangan Permanen (Auto-Update)
+        if: env.NEW_KEYSTORE == 'true'
         run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add -f keystore/plasma-release.jks
+          git commit -m "chore: simpan keystore permanen untuk auto-update APK" || true
+          git push || true
+
+      - name: Generate Ulang Android v2 Bersih & Konfigurasi Signing
+        run: |
+          rm -rf android
+          flutter create --platforms=android --org com.kencanaagri.plasma .
+          mkdir -p android/app/keystore
+          cp keystore/plasma-release.jks android/app/keystore/plasma-release.jks
+
           if [ -f android/app/build.gradle ]; then
             cat << 'EOF' >> android/app/build.gradle
 
@@ -89,15 +102,6 @@ jobs:
           }
           EOF
           fi
-
-      - name: Simpan Kunci Tanda Tangan Permanen (Auto-Update)
-        if: env.NEW_KEYSTORE == 'true'
-        run: |
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-          git add -f android/app/keystore/plasma-release.jks
-          git commit -m "chore: simpan keystore permanen untuk auto-update APK" || true
-          git push || true
 
       - name: Get Dependencies, Generate Launcher Icon & Build APK
         run: |
