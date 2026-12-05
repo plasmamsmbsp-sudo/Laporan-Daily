@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/ops_models.dart';
 import '../services/cloud_sync_service.dart';
+import '../services/excel_rapor_service.dart';
 import '../services/excel_service.dart';
 import '../services/storage_service.dart';
 import '../services/wa_formatter_service.dart';
@@ -22,10 +23,15 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<RealisasiLaporan> _laporanList = [];
   List<KategoriPekerjaanConfig> _kategoriList = [];
+  List<BlokMasterConfig> _blokMasterList = [];
   String _filterKategori = 'SEMUA';
   bool _isHost = false;
   bool _isSyncing = false;
+  bool _isQuickExcel = false;
   String _userName = 'Tim Lapangan';
+
+  String _fmtInt(num v) => NumberFormat('#,##0', 'id_ID').format(v.round());
+  String _fmtDec(num v) => NumberFormat('#,##0.##', 'id_ID').format(v);
 
   @override
   void initState() {
@@ -41,12 +47,14 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadData() async {
     final laps = await StorageService.getLaporanList();
     final kats = await StorageService.getKategoriList();
+    final bloks = await StorageService.getBlokMasterList();
     final host = await CloudSyncService.isHostMode();
     final uName = await CloudSyncService.getDeviceUserName();
     if (!mounted) return;
     setState(() {
       _laporanList = laps;
       _kategoriList = kats;
+      _blokMasterList = bloks;
       _isHost = host;
       _userName = uName;
     });
@@ -66,9 +74,9 @@ class _HomeScreenState extends State<HomeScreen> {
           : '';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          duration: const Duration(seconds: 8),
+          duration: const Duration(seconds: 6),
           backgroundColor:
-              count >= 0 ? const Color(0xFF15803D) : Colors.orange.shade800,
+              count >= 0 ? const Color(0xFF047857) : Colors.orange.shade800,
           content: Text(
             count >= 0
                 ? 'Sinkronisasi Real-Time Berhasil ($count data diperbarui)'
@@ -85,6 +93,8 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (ctx) {
           final pinCtrl = TextEditingController();
           return AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             title: const Text('Mode HOST Aktif (Bro Sukri)'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -142,6 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Identitas & Kunci Host'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -187,7 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1B5E20),
+              backgroundColor: const Color(0xFF064E3B),
               foregroundColor: Colors.white,
             ),
             onPressed: () async {
@@ -318,6 +329,51 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     _loadData();
   }
+
+  Future<void> _quickExportRaporBulanIni() async {
+    if (_isQuickExcel) return;
+    final now = DateTime.now();
+    final lhpBulanIni = _laporanList
+        .where((l) =>
+            l.jenisTemplate == JenisTemplate.lhpPanen &&
+            l.tanggal.year == now.year &&
+            l.tanggal.month == now.month)
+        .toList();
+
+    if (lhpBulanIni.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Belum ada data LHP Panen di bulan ini.')),
+      );
+      return;
+    }
+
+    setState(() => _isQuickExcel = true);
+    try {
+      final agg = ExcelRaporService.aggregateLhp(
+        laporanList: lhpBulanIni,
+        blokMasterList: _blokMasterList,
+      );
+      final periodeStr = DateFormat('MMMM yyyy', 'id_ID').format(now);
+      final file = await ExcelRaporService.generateExcelFile(
+        agg: agg,
+        periodeLabel: periodeStr,
+        unitLabel: 'SEMUA UNIT',
+      );
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'Rapor Produktivitas Pemanen & Blok ($periodeStr)',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(backgroundColor: Colors.red, content: Text('Error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isQuickExcel = false);
+    }
+  }
     @override
   Widget build(BuildContext context) {
     final filtered = _filterKategori == 'SEMUA'
@@ -326,16 +382,64 @@ class _HomeScreenState extends State<HomeScreen> {
             .where((e) => e.namaAktivitas == _filterKategori)
             .toList();
 
+    final now = DateTime.now();
+    final todayStr = DateFormat('EEEE, dd MMM yyyy', 'id_ID').format(now);
+
+    int panenHiJjg = 0;
+    double panenHiKg = 0;
+    int kirimHiJjg = 0;
+    double kirimHiKg = 0;
+    int restanHiJjg = 0;
+    double restanHiKg = 0;
+
+    for (final lap in _laporanList) {
+      final isToday = lap.tanggal.year == now.year &&
+          lap.tanggal.month == now.month &&
+          lap.tanggal.day == now.day;
+      if (!isToday) continue;
+
+      if (lap.jenisTemplate == JenisTemplate.lhpPanen) {
+        for (final b in lap.blokLhpList) {
+          final bjr = StorageService.getBjrForBlok(_blokMasterList, b.kodeBlok);
+          panenHiJjg += b.totalJjg;
+          panenHiKg += b.totalJjg * bjr;
+        }
+      } else if (lap.jenisTemplate == JenisTemplate.restanPanen ||
+          lap.jenisTemplate == JenisTemplate.lhpRestanGabungan) {
+        final r = lap.restanData;
+        if (r != null) {
+          kirimHiJjg += r.totalKirimJjg;
+          kirimHiKg += r.totalKirimKg;
+          restanHiJjg += r.restanHiJjg;
+          restanHiKg += r.restanHiKg;
+          if (panenHiJjg == 0) {
+            panenHiJjg += r.panenHiJjg;
+            panenHiKg += r.panenHiKg;
+          }
+        }
+      }
+    }
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F4F6),
+      backgroundColor: const Color(0xFFF1F5F9),
       appBar: AppBar(
+        elevation: 0,
+        backgroundColor: const Color(0xFF064E3B),
+        foregroundColor: Colors.white,
         title: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(3),
+              padding: const EdgeInsets.all(3.5),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.15),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
               child: Image.asset(
                 'assets/logo_kencana.png',
@@ -344,23 +448,45 @@ class _HomeScreenState extends State<HomeScreen> {
                 fit: BoxFit.contain,
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('REALISASI HARIAN',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-                  Text(
-                    _isHost ? 'MODE: HOST (ASISTEN)' : 'USER: $_userName',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: _isHost
-                          ? const Color(0xFFFACC15)
-                          : const Color(0xFFDCFCE7),
-                    ),
+                  const Text('KENCANA OPS DAILY',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14.5,
+                          letterSpacing: 0.4)),
+                  Row(
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: _isHost
+                              ? const Color(0xFFFACC15)
+                              : const Color(0xFF4ADE80),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          _isHost
+                              ? 'HOST • PLASMA AREA 4'
+                              : '$_userName • PLASMA AREA 4',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: _isHost
+                                ? const Color(0xFFFACC15)
+                                : const Color(0xFFA7F3D0),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -368,24 +494,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Rapor Pemanen, Peringkat & Excel',
-            icon: const Icon(Icons.emoji_events_rounded,
-                color: Color(0xFFFACC15)),
-            onPressed: _bukaRaporPanen,
-          ),
-          IconButton(
-            tooltip: 'Sinkronisasi Real-Time Internet',
-            icon: _isSyncing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                        color: Colors.white, strokeWidth: 2),
-                  )
-                : const Icon(Icons.cloud_sync_rounded),
-            onPressed: () => _syncCloud(silent: false),
-          ),
           IconButton(
             tooltip: 'Mode Host / Kunci Keamanan',
             icon: Icon(
@@ -453,7 +561,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 value: 'settings',
                 child: Row(
                   children: [
-                    Icon(Icons.settings, color: Color(0xFF1B5E20), size: 20),
+                    Icon(Icons.settings, color: Color(0xFF064E3B), size: 20),
                     SizedBox(width: 8),
                     Text('Master Data & BJR (Host)'),
                   ],
@@ -464,9 +572,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Row(
                   children: [
                     Icon(Icons.table_view_rounded,
-                        color: Color(0xFF1B5E20), size: 20),
+                        color: Color(0xFF064E3B), size: 20),
                     SizedBox(width: 8),
-                    Text('Export Rekap Excel'),
+                    Text('Export Rekap Semua'),
                   ],
                 ),
               ),
@@ -475,7 +583,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Row(
                   children: [
                     Icon(Icons.download_for_offline_rounded,
-                        color: Color(0xFF1B5E20), size: 20),
+                        color: Color(0xFF064E3B), size: 20),
                     SizedBox(width: 8),
                     Text('Import Backup JSON'),
                   ],
@@ -486,7 +594,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Row(
                   children: [
                     Icon(Icons.send_to_mobile,
-                        color: Color(0xFF1B5E20), size: 20),
+                        color: Color(0xFF064E3B), size: 20),
                     SizedBox(width: 8),
                     Text('Share Backup JSON'),
                   ],
@@ -496,56 +604,244 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Container(
-            color: const Color(0xFF1B5E20),
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _chipFilter('SEMUA'),
-                  ..._kategoriList.map((k) => _chipFilter(k.nama)),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: () => _syncCloud(silent: false),
-              child: filtered.isEmpty
-                  ? ListView(
+      body: RefreshIndicator(
+        onRefresh: () => _syncCloud(silent: false),
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF064E3B), Color(0xFF047857)],
+                  ),
+                  borderRadius: BorderRadius.only(
+                    bottomLeft: Radius.circular(24),
+                    bottomRight: Radius.circular(24),
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        SizedBox(
-                            height: MediaQuery.of(context).size.height * 0.25),
-                        Icon(Icons.cloud_done_outlined,
-                            size: 64, color: Colors.grey.shade400),
-                        const SizedBox(height: 12),
-                        const Center(
-                          child: Text('Belum ada laporan realisasi',
-                              style: TextStyle(color: Colors.grey)),
+                        Text(
+                          todayStr,
+                          style: const TextStyle(
+                              color: Color(0xFFA7F3D0),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600),
                         ),
-                        const SizedBox(height: 6),
-                        const Center(
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: restanHiJjg > 0
+                                ? const Color(0xFFFEF3C7)
+                                : const Color(0xFFDCFCE7),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
                           child: Text(
-                              'Tarik layar ke bawah untuk sinkronisasi real-time',
-                              style:
-                                  TextStyle(fontSize: 12, color: Colors.grey)),
+                            restanHiJjg > 0
+                                ? 'RESTAN HI: ${_fmtInt(restanHiJjg)} JJG'
+                                : 'RESTAN HI: NIHIL',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              color: restanHiJjg > 0
+                                  ? const Color(0xFFB45309)
+                                  : const Color(0xFF15803D),
+                            ),
+                          ),
                         ),
                       ],
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 84),
-                      itemCount: filtered.length,
-                      itemBuilder: (_, i) => _buildLaporanCard(filtered[i]),
                     ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.11),
+                        borderRadius: BorderRadius.circular(16),
+                        border:
+                            Border.all(color: Colors.white.withOpacity(0.18)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _heroKpiItem(
+                              'PANEN HI',
+                              '${_fmtInt(panenHiJjg)} Jjg',
+                              '${_fmtDec(panenHiKg)} kg',
+                              const Color(0xFFFACC15),
+                            ),
+                          ),
+                          Container(
+                              width: 1,
+                              height: 36,
+                              color: Colors.white.withOpacity(0.2)),
+                          Expanded(
+                            child: _heroKpiItem(
+                              'KIRIM PKS',
+                              '${_fmtInt(kirimHiJjg)} Jjg',
+                              '${_fmtDec(kirimHiKg)} kg',
+                              Colors.white,
+                            ),
+                          ),
+                          Container(
+                              width: 1,
+                              height: 36,
+                              color: Colors.white.withOpacity(0.2)),
+                          Expanded(
+                            child: _heroKpiItem(
+                              'SISA RESTAN',
+                              '${_fmtInt(restanHiJjg)} Jjg',
+                              '${_fmtDec(restanHiKg)} kg',
+                              restanHiJjg > 0
+                                  ? const Color(0xFFFDE047)
+                                  : const Color(0xFF86EFAC),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _quickActionTile(
+                            icon: Icons.add_circle_rounded,
+                            label: 'Input Baru',
+                            iconBg: const Color(0xFFFACC15),
+                            iconColor: const Color(0xFF064E3B),
+                            onTap: () async {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const InputRealisasiScreen()),
+                              );
+                              _loadData();
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _quickActionTile(
+                            icon: Icons.emoji_events_rounded,
+                            label: 'Rapor & Rank',
+                            iconBg: const Color(0xFFFEF3C7),
+                            iconColor: const Color(0xFFB45309),
+                            onTap: _bukaRaporPanen,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _quickActionTile(
+                            icon: Icons.table_view_rounded,
+                            label:
+                                _isQuickExcel ? 'Proses...' : 'Excel Rapor',
+                            iconBg: const Color(0xFFDCFCE7),
+                            iconColor: const Color(0xFF15803D),
+                            onTap: _quickExportRaporBulanIni,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _quickActionTile(
+                            icon: _isSyncing
+                                ? Icons.hourglass_top_rounded
+                                : Icons.cloud_sync_rounded,
+                            label: _isSyncing ? 'Sync...' : 'Sync Cloud',
+                            iconBg: const Color(0xFFDBEAFE),
+                            iconColor: const Color(0xFF1D4ED8),
+                            onTap: () => _syncCloud(silent: false),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ],
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'RIWAYAT LAPORAN OPERASIONAL',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF334155),
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                        Text(
+                          '${filtered.length} Laporan',
+                          style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF047857)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _chipFilter('SEMUA'),
+                          ..._kategoriList.map((k) => _chipFilter(k.nama)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (filtered.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.cloud_done_outlined,
+                        size: 56, color: Colors.grey.shade400),
+                    const SizedBox(height: 10),
+                    const Text('Belum ada laporan realisasi',
+                        style: TextStyle(
+                            color: Colors.black54,
+                            fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    const Text(
+                        'Tarik layar ke bawah untuk sinkronisasi real-time',
+                        style: TextStyle(fontSize: 12, color: Colors.grey)),
+                  ],
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 90),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (_, i) => _buildLaporanCard(filtered[i]),
+                    childCount: filtered.length,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: const Color(0xFF1B5E20),
+        backgroundColor: const Color(0xFF064E3B),
         foregroundColor: Colors.white,
         onPressed: () async {
           await Navigator.push(
@@ -560,7 +856,90 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-    Widget _chipFilter(String label) {
+    Widget _heroKpiItem(
+      String title, String primaryVal, String subVal, Color accent) {
+    return Column(
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            color: Color(0xFFA7F3D0),
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.4,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          primaryVal,
+          style: TextStyle(
+            color: accent,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        Text(
+          subVal,
+          style: TextStyle(
+            color: Colors.white.withOpacity(0.85),
+            fontSize: 10.5,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _quickActionTile({
+    required IconData icon,
+    required String label,
+    required Color iconBg,
+    required Color iconColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.08),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: iconBg,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 18, color: iconColor),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _chipFilter(String label) {
     final active = _filterKategori == label;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -568,12 +947,15 @@ class _HomeScreenState extends State<HomeScreen> {
         label: Text(label),
         selected: active,
         onSelected: (_) => setState(() => _filterKategori = label),
-        selectedColor: const Color(0xFFFACC15),
-        backgroundColor: const Color(0xFF14532D),
+        selectedColor: const Color(0xFF064E3B),
+        backgroundColor: Colors.white,
+        side: BorderSide(
+          color: active ? const Color(0xFF064E3B) : const Color(0xFFCBD5E1),
+        ),
         labelStyle: TextStyle(
-          color: active ? const Color(0xFF14532D) : Colors.white,
+          color: active ? Colors.white : const Color(0xFF334155),
           fontWeight: FontWeight.bold,
-          fontSize: 12,
+          fontSize: 11.5,
         ),
       ),
     );
@@ -584,13 +966,14 @@ class _HomeScreenState extends State<HomeScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 1.5,
+      color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         side: BorderSide(
           color: lap.isLockedByHost
               ? Colors.amber.shade600
-              : Colors.grey.shade200,
-          width: lap.isLockedByHost ? 1.5 : 1,
+              : const Color(0xFFE2E8F0),
+          width: lap.isLockedByHost ? 1.6 : 1,
         ),
       ),
       child: Padding(
@@ -600,46 +983,99 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Row(
               children: [
-                Expanded(
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFECFDF5),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                   child: Text(
-                    lap.namaAktivitas,
+                    lap.namaAktivitas.toUpperCase(),
                     style: const TextStyle(
                       fontWeight: FontWeight.w900,
-                      fontSize: 15,
-                      color: Color(0xFF1B5E20),
+                      fontSize: 12,
+                      color: Color(0xFF064E3B),
                     ),
                   ),
                 ),
+                const Spacer(),
+                if (lap.isLockedByHost)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.lock, size: 12, color: Color(0xFFB45309)),
+                        SizedBox(width: 3),
+                        Text('TERKUNCI',
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFB45309))),
+                      ],
+                    ),
+                  ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              '$tglStr • ${lap.koperasi} • Mandor: ${lap.mandor}',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(Icons.calendar_today_rounded,
+                    size: 13, color: Color(0xFF64748B)),
+                const SizedBox(width: 4),
+                Text(
+                  '$tglStr  •  ${lap.koperasi}  •  Mandor: ${lap.mandor}',
+                  style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF475569)),
+                ),
+              ],
             ),
-            const Divider(height: 16),
+            const Divider(height: 18),
             _buildCardRingkasan(lap),
-            const Divider(height: 16),
+            const Divider(height: 18),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
                 OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF064E3B),
+                    side: const BorderSide(color: Color(0xFF064E3B)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
                   onPressed: () => _lanjutkanLaporan(lap),
                   icon: const Icon(Icons.edit_note, size: 16),
                   label: const Text('Edit / Lanjut',
-                      style: TextStyle(fontSize: 12)),
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                 ),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF15803D),
+                    backgroundColor: const Color(0xFF059669),
                     foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
                   ),
                   onPressed: () => _kirimTeksWA(lap),
                   icon: const Icon(Icons.share, size: 16),
-                  label: const Text('Kirim WA', style: TextStyle(fontSize: 12)),
+                  label: const Text('Kirim WA',
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                 ),
                 OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
                   onPressed: () => _bukaPosterAI(lap),
                   icon: const Icon(Icons.image_outlined, size: 16),
                   label: const Text('Poster', style: TextStyle(fontSize: 12)),
@@ -667,8 +1103,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  Widget _buildCardRingkasan(RealisasiLaporan lap) {
+    Widget _buildCardRingkasan(RealisasiLaporan lap) {
     if (lap.jenisTemplate == JenisTemplate.lhpPanen) {
       final totalJjg =
           lap.blokLhpList.fold<int>(0, (s, b) => s + b.totalJjg);
@@ -681,41 +1116,60 @@ class _HomeScreenState extends State<HomeScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '• Total Panen: $totalJjg Jjg | Ha: ${WaFormatterService.fmtNum(totalHa)} | HK: $totalHk | Brdl: ${WaFormatterService.fmtNum(totalBrndl)} kg (${lap.blokLhpList.length} Blok)',
-            style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1B5E20)),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: const Color(0xFF064E3B),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Total: ${_fmtInt(totalJjg)} Jjg  |  ${_fmtDec(totalHa)} Ha',
+                  style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white),
+                ),
+                Text(
+                  'Brdl: ${_fmtDec(totalBrndl)} kg • $totalHk HK',
+                  style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFFACC15)),
+                ),
+              ],
+            ),
           ),
           if (lap.blokLhpList.isNotEmpty) ...[
             const SizedBox(height: 8),
             ...lap.blokLhpList.map((b) {
               return Container(
                 margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDF4),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Blok ${b.kodeBlok}${b.isScoutHarvesting ? " (Scout)" : ""} • ${b.totalJjg} Jjg | ${WaFormatterService.fmtNum(b.totalHa)} Ha | Brdl ${WaFormatterService.fmtNum(b.totalBrndl)} kg',
+                      'Blok ${b.kodeBlok}${b.isScoutHarvesting ? " (Scout)" : ""} • ${_fmtInt(b.totalJjg)} Jjg | ${_fmtDec(b.totalHa)} Ha | Brdl ${_fmtDec(b.totalBrndl)} kg',
                       style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF14532D)),
+                          color: Color(0xFF064E3B)),
                     ),
                     const SizedBox(height: 3),
                     ...b.pemanenList.map((p) => Padding(
                           padding: const EdgeInsets.only(left: 6, top: 2),
                           child: Text(
-                            '- ${p.nama}: ${p.jjg} Jjg | ${WaFormatterService.fmtNum(p.ha)} Ha | Brdl ${WaFormatterService.fmtNum(p.brndl)} kg',
+                            '- ${p.nama}: ${_fmtInt(p.jjg)} Jjg | ${_fmtDec(p.ha)} Ha | Brdl ${_fmtDec(p.brndl)} kg',
                             style: const TextStyle(
-                                fontSize: 11.5, color: Colors.black87),
+                                fontSize: 11.5, color: Color(0xFF334155)),
                           ),
                         )),
                   ],
@@ -734,21 +1188,30 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '• Panen HI: ${r.panenHiJjg} Jjg (${WaFormatterService.fmtNum(r.panenHiKg)} kg) | Kirim: ${r.totalKirimJjg} Jjg (${WaFormatterService.fmtNum(r.totalKirimKg)} kg)',
+            '• Panen HI: ${_fmtInt(r.panenHiJjg)} Jjg (${_fmtDec(r.panenHiKg)} kg) | Kirim: ${_fmtInt(r.totalKirimJjg)} Jjg (${_fmtDec(r.totalKirimKg)} kg)',
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
           Text(
-            '• Restan Blok: ${r.totalBlokRestanJjg} Jjg (${WaFormatterService.fmtNum(r.totalBlokRestanKg)} kg) | Terminal: ${r.totalTerminalJjg} Jjg (${WaFormatterService.fmtNum(r.totalTerminalKg)} kg)',
-            style: const TextStyle(fontSize: 12, color: Colors.black87),
+            '• Restan Blok: ${_fmtInt(r.totalBlokRestanJjg)} Jjg (${_fmtDec(r.totalBlokRestanKg)} kg) | Terminal: ${_fmtInt(r.totalTerminalJjg)} Jjg (${_fmtDec(r.totalTerminalKg)} kg)',
+            style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
           ),
-          const SizedBox(height: 3),
-          Text(
-            '• TOTAL RESTAN HI: ${r.restanHiJjg} Jjg (${WaFormatterService.fmtNum(r.restanHiKg)} kg)',
-            style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1B5E20)),
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFECFDF5),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFA7F3D0)),
+            ),
+            child: Text(
+              'TOTAL RESTAN HI: ${_fmtInt(r.restanHiJjg)} Jjg (${_fmtDec(r.restanHiKg)} kg)',
+              style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF064E3B)),
+            ),
           ),
         ],
       );
@@ -763,7 +1226,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        '• ${sub.subJudul}: HI ${WaFormatterService.fmtNum(sub.actualHi)} | SHI ${WaFormatterService.fmtNum(sub.actualShi)}',
+                        '• ${sub.subJudul}: HI ${_fmtDec(sub.actualHi)} | SHI ${_fmtDec(sub.actualShi)}',
                         style: const TextStyle(fontSize: 12),
                       ),
                     ),
