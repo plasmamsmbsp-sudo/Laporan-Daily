@@ -1540,7 +1540,7 @@ class _SubFormController {
     );
   }
 
-  SubRealisasiItem toItem() {
+    SubRealisasiItem toItem() {
     final isTon = satuanCtrl.text.trim().toLowerCase() == 'ton';
     final tgtBln =
         double.tryParse(targetBulanCtrl.text.replaceAll(',', '.')) ?? 0;
@@ -1566,7 +1566,8 @@ class _SubFormController {
       jjgHi: isTon ? (int.tryParse(jjgHiCtrl.text) ?? 0) : null,
       jjgShi: isTon ? (int.tryParse(jjgShiCtrl.text) ?? 0) : null,
     );
-  }
+    }
+  
   
 class _BlokLhpForm {
   String kodeBlok;
