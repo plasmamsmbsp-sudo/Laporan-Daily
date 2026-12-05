@@ -1542,15 +1542,20 @@ class _SubFormController {
 
   SubRealisasiItem toItem() {
     final isTon = satuanCtrl.text.trim().toLowerCase() == 'ton';
+    final tgtBln =
+        double.tryParse(targetBulanCtrl.text.replaceAll(',', '.')) ?? 0;
+    final hkEf =
+        double.tryParse(hkEfektifCtrl.text.replaceAll(',', '.')) ?? 0;
+    final tgtPerHari = hkEf > 0 ? (tgtBln / hkEf) : 0.0;
+
     return SubRealisasiItem(
       subJudul: subJudulCtrl.text.trim(),
       periodeLabel: periodeCtrl.text.trim(),
       ketHari: ketHariCtrl.text.trim(),
       satuan: satuanCtrl.text.trim(),
-      targetBulan:
-          double.tryParse(targetBulanCtrl.text.replaceAll(',', '.')) ?? 0,
-      hariKerjaEfektif:
-          double.tryParse(hkEfektifCtrl.text.replaceAll(',', '.')) ?? 0,
+      targetBulan: tgtBln,
+      hariKerjaEfektif: hkEf,
+      targetPerHari: tgtPerHari,
       targetShi: double.tryParse(targetShiCtrl.text.replaceAll(',', '.')) ?? 0,
       actualHi: double.tryParse(actualHiCtrl.text.replaceAll(',', '.')) ?? 0,
       actualShi: double.tryParse(actualShiCtrl.text.replaceAll(',', '.')) ?? 0,
@@ -1562,8 +1567,7 @@ class _SubFormController {
       jjgShi: isTon ? (int.tryParse(jjgShiCtrl.text) ?? 0) : null,
     );
   }
-}
-
+  
 class _BlokLhpForm {
   String kodeBlok;
   bool isScout;
