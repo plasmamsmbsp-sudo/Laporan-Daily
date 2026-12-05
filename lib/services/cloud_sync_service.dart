@@ -100,8 +100,19 @@ class CloudSyncService {
         return false;
       }
 
-      final masterJsonStr = await StorageService.exportMasterJsonString();
-      final masterMap = json.decode(masterJsonStr) as Map<String, dynamic>;
+      final kats = await StorageService.getKategoriList();
+      final kops = await StorageService.getKoperasiList();
+      final mands = await StorageService.getMandorList();
+      final bloks = await StorageService.getBlokMasterList();
+      final pems = await StorageService.getPemanenList();
+
+      final masterMap = <String, dynamic>{
+        'kategori': kats.map((e) => e.toMap()).toList(),
+        'koperasi': kops,
+        'mandor': mands,
+        'blokMaster': bloks.map((e) => e.toMap()).toList(),
+        'pemanen': pems,
+      };
 
       final endpoint = Uri.parse('$url/rest/v1/laporan_realisasi');
       final res = await http
@@ -126,6 +137,28 @@ class CloudSyncService {
     } catch (e) {
       lastSyncError = e.toString();
       return false;
+    }
+  }
+
+  static Future<void> _applyMasterMap(Map<String, dynamic> map) async {
+    if (map['kategori'] != null) {
+      await StorageService.saveKategoriList(List<KategoriPekerjaanConfig>.from(
+          (map['kategori'] as List)
+              .map((x) => KategoriPekerjaanConfig.fromMap(Map<String, dynamic>.from(x)))));
+    }
+    if (map['koperasi'] != null) {
+      await StorageService.saveKoperasiList(List<String>.from(map['koperasi']));
+    }
+    if (map['mandor'] != null) {
+      await StorageService.saveMandorList(List<String>.from(map['mandor']));
+    }
+    if (map['blokMaster'] != null) {
+      await StorageService.saveBlokMasterList(List<BlokMasterConfig>.from(
+          (map['blokMaster'] as List)
+              .map((x) => BlokMasterConfig.fromMap(Map<String, dynamic>.from(x)))));
+    }
+    if (map['pemanen'] != null) {
+      await StorageService.savePemanenList(List<String>.from(map['pemanen']));
     }
   }
 
@@ -218,9 +251,8 @@ class CloudSyncService {
         if (rawPayload == null) continue;
 
         if (rowId == _masterRecordId) {
-          final okMaster = await StorageService.importMasterJsonString(
-              json.encode(rawPayload));
-          if (okMaster) updatedCount++;
+          await _applyMasterMap(Map<String, dynamic>.from(rawPayload as Map));
+          updatedCount++;
           continue;
         }
 
