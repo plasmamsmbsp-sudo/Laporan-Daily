@@ -237,7 +237,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   Future<void> _tambahKategoriDialog() async {
     final namaCtrl = TextEditingController();
     final satuanCtrl = TextEditingController(text: 'Ha');
-    JenisTemplate selectedTemplate = JenisTemplate.rawatPupuk;
+    JenisTemplate selectedTemplate = JenisTemplate.values.first;
 
     await showDialog(
       context: context,
@@ -309,7 +309,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       ),
     );
   }
-    @override
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
