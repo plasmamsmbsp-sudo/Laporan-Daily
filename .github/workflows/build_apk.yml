@@ -56,10 +56,14 @@ jobs:
           git commit -m "chore: simpan keystore permanen untuk auto-update APK" || true
           git push || true
 
-      - name: Generate Ulang Android v2 Bersih & Konfigurasi Signing
+      - name: Generate Ulang Android v2 Bersih, Izin Internet & Signing
         run: |
           rm -rf android
           flutter create --platforms=android --org com.kencanaagri.plasma .
+
+          # Tambahkan izin INTERNET agar Supabase & Cloud Sync berjalan di Release APK
+          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+
           mkdir -p android/app/keystore
           cp keystore/plasma-release.jks android/app/keystore/plasma-release.jks
 
