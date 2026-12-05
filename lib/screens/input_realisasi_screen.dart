@@ -272,8 +272,8 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
 
     // 2. Kumpulkan SEMUA LHP Panen pada TANGGAL YANG SAMA & koperasi yang sama
     final lhpHariIni = allLaps.where((lap) {
-      if (lap.koperasi != _selectedKoperasi) continue;
-      if (lap.jenisTemplate != JenisTemplate.lhpPanen) continue;
+      if (lap.koperasi != _selectedKoperasi) return false;
+      if (lap.jenisTemplate != JenisTemplate.lhpPanen) return false;
       final lapDate =
           DateTime(lap.tanggal.year, lap.tanggal.month, lap.tanggal.day);
       return lapDate == targetDate;
