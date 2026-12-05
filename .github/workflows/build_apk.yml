@@ -70,30 +70,19 @@ jobs:
 
       - name: Generate Ulang Android v2 Bersih, Mirror Maven, Internet & Signing
         run: |
-          rm -rf android
+          rm -rf ~/.gradle/init.gradle android
           flutter create --platforms=android --org com.kencanaagri.plasma .
 
           # Tambahkan izin INTERNET agar Supabase & Cloud Sync berjalan di Release APK
           sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
 
-          # Gunakan Google Maven Central Mirror agar bebas error 429 Too Many Requests
-          mkdir -p ~/.gradle
-          cat << 'EOF' > ~/.gradle/init.gradle
-          allprojects {
-              buildscript {
-                  repositories {
-                      maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
-                      google()
-                      mavenCentral()
-                  }
-              }
-              repositories {
-                  maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
-                  google()
-                  mavenCentral()
-              }
-          }
-          EOF
+          # Gunakan Google Maven Central Mirror di settings.gradle & build.gradle tanpa melanggar FAIL_ON_PROJECT_REPOS
+          if [ -f android/settings.gradle ]; then
+            sed -i 's|mavenCentral()|maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        mavenCentral()|g' android/settings.gradle
+          fi
+          if [ -f android/build.gradle ]; then
+            sed -i 's|mavenCentral()|maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        mavenCentral()|g' android/build.gradle
+          fi
 
           mkdir -p android/app/keystore
           cp keystore/plasma-release.jks android/app/keystore/plasma-release.jks
