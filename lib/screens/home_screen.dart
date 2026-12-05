@@ -310,4 +310,428 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     _loadData();
   }
-  
+    @override
+  Widget build(BuildContext context) {
+    final filtered = _filterKategori == 'SEMUA'
+        ? _laporanList
+        : _laporanList
+            .where((e) => e.namaAktivitas == _filterKategori)
+            .toList();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF3F4F6),
+      appBar: AppBar(
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Image.asset(
+                'assets/logo_kencana.png',
+                width: 28,
+                height: 28,
+                fit: BoxFit.contain,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('REALISASI HARIAN',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                  Text(
+                    _isHost ? 'MODE: HOST (ASISTEN)' : 'USER: $_userName',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: _isHost
+                          ? const Color(0xFFFACC15)
+                          : const Color(0xFFDCFCE7),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Sinkronisasi Real-Time Internet',
+            icon: _isSyncing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2),
+                  )
+                : const Icon(Icons.cloud_sync_rounded),
+            onPressed: () => _syncCloud(silent: false),
+          ),
+          IconButton(
+            tooltip: 'Mode Host / Kunci Keamanan',
+            icon: Icon(
+              _isHost ? Icons.verified_user : Icons.lock_person_outlined,
+              color: _isHost ? const Color(0xFFFACC15) : Colors.white,
+            ),
+            onPressed: _toggleHostModeDialog,
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Menu Lainnya',
+            onSelected: (val) async {
+              if (val == 'excel') {
+                if (_laporanList.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text('Belum ada data untuk di-export')),
+                  );
+                  return;
+                }
+                ExcelService.exportToExcel(_laporanList);
+              } else if (val == 'import_json') {
+                SyncLaporanDialog.showImportDialog(
+                  context,
+                  onImported: _loadData,
+                );
+              } else if (val == 'share_all') {
+                SyncLaporanDialog.showShareOptions(
+                  context,
+                  targetList: _laporanList,
+                  title: 'Share Semua Data Realisasi (Offline)',
+                );
+              } else if (val == 'settings') {
+                if (!_isHost) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      backgroundColor: Colors.orange,
+                      content: Text(
+                          'Aktifkan Mode HOST dulu untuk mengubah Master Data & BJR'),
+                    ),
+                  );
+                  return;
+                }
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                );
+                _loadData();
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'settings',
+                child: Row(
+                  children: [
+                    Icon(Icons.settings, color: Color(0xFF1B5E20), size: 20),
+                    SizedBox(width: 8),
+                    Text('Master Data & BJR (Host)'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'excel',
+                child: Row(
+                  children: [
+                    Icon(Icons.table_view_rounded,
+                        color: Color(0xFF1B5E20), size: 20),
+                    SizedBox(width: 8),
+                    Text('Export Rekap Excel'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'import_json',
+                child: Row(
+                  children: [
+                    Icon(Icons.download_for_offline_rounded,
+                        color: Color(0xFF1B5E20), size: 20),
+                    SizedBox(width: 8),
+                    Text('Import Backup JSON'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'share_all',
+                child: Row(
+                  children: [
+                    Icon(Icons.send_to_mobile,
+                        color: Color(0xFF1B5E20), size: 20),
+                    SizedBox(width: 8),
+                    Text('Share Backup JSON'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Container(
+            color: const Color(0xFF1B5E20),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _chipFilter('SEMUA'),
+                  ..._kategoriList.map((k) => _chipFilter(k.nama)),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => _syncCloud(silent: false),
+              child: filtered.isEmpty
+                  ? ListView(
+                      children: [
+                        SizedBox(
+                            height: MediaQuery.of(context).size.height * 0.25),
+                        Icon(Icons.cloud_done_outlined,
+                            size: 64, color: Colors.grey.shade400),
+                        const SizedBox(height: 12),
+                        const Center(
+                          child: Text('Belum ada laporan realisasi',
+                              style: TextStyle(color: Colors.grey)),
+                        ),
+                        const SizedBox(height: 6),
+                        const Center(
+                          child: Text(
+                              'Tarik layar ke bawah untuk sinkronisasi real-time',
+                              style:
+                                  TextStyle(fontSize: 12, color: Colors.grey)),
+                        ),
+                      ],
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 84),
+                      itemCount: filtered.length,
+                      itemBuilder: (_, i) => _buildLaporanCard(filtered[i]),
+                    ),
+            ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: const Color(0xFF1B5E20),
+        foregroundColor: Colors.white,
+        onPressed: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const InputRealisasiScreen()),
+          );
+          _loadData();
+        },
+        icon: const Icon(Icons.add_circle_outline),
+        label: const Text('Input Realisasi',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+      ),
+    );
+  }
+
+  Widget _chipFilter(String label) {
+    final active = _filterKategori == label;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: active,
+        onSelected: (_) => setState(() => _filterKategori = label),
+        selectedColor: const Color(0xFFFACC15),
+        backgroundColor: const Color(0xFF14532D),
+        labelStyle: TextStyle(
+          color: active ? const Color(0xFF14532D) : Colors.white,
+          fontWeight: FontWeight.bold,
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLaporanCard(RealisasiLaporan lap) {
+    final tglStr = DateFormat('dd MMM yyyy', 'id_ID').format(lap.tanggal);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 1.5,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: lap.isLockedByHost
+              ? Colors.amber.shade600
+              : Colors.grey.shade200,
+          width: lap.isLockedByHost ? 1.5 : 1,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    lap.namaAktivitas,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 15,
+                      color: Color(0xFF1B5E20),
+                    ),
+                  ),
+                ),
+                if (lap.isLockedByHost)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.shade100,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.lock, size: 12, color: Colors.amber),
+                        SizedBox(width: 4),
+                        Text('TERKUNCI',
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.brown)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '$tglStr • ${lap.koperasi} • Mandor: ${lap.mandor}',
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+            ),
+            const Divider(height: 16),
+            _buildCardRingkasan(lap),
+            const Divider(height: 16),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _lanjutkanLaporan(lap),
+                  icon: const Icon(Icons.edit_note, size: 16),
+                  label: const Text('Edit / Lanjut',
+                      style: TextStyle(fontSize: 12)),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF15803D),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => _kirimTeksWA(lap),
+                  icon: const Icon(Icons.share, size: 16),
+                  label: const Text('Kirim WA', style: TextStyle(fontSize: 12)),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _bukaPosterAI(lap),
+                  icon: const Icon(Icons.image_outlined, size: 16),
+                  label: const Text('Poster', style: TextStyle(fontSize: 12)),
+                ),
+                IconButton(
+                  tooltip: lap.isLockedByHost ? 'Buka Kunci' : 'Kunci Laporan',
+                  icon: Icon(
+                    lap.isLockedByHost ? Icons.lock : Icons.lock_open,
+                    size: 20,
+                    color: lap.isLockedByHost ? Colors.amber.shade800 : Colors.grey,
+                  ),
+                  onPressed: () => _toggleLockLaporan(lap),
+                ),
+                IconButton(
+                  tooltip: 'Hapus Laporan',
+                  icon: const Icon(Icons.delete_outline,
+                      size: 20, color: Colors.red),
+                  onPressed: () => _hapusLaporan(lap),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCardRingkasan(RealisasiLaporan lap) {
+    if (lap.jenisTemplate == JenisTemplate.lhpPanen) {
+      final totalJjg =
+          lap.blokLhpList.fold<int>(0, (s, b) => s + b.totalJjg);
+      final totalBrndl =
+          lap.blokLhpList.fold<double>(0, (s, b) => s + b.totalBrndl);
+      final totalHk =
+          lap.blokLhpList.fold<int>(0, (s, b) => s + b.totalHk);
+      final totalHa =
+          lap.blokLhpList.fold<double>(0, (s, b) => s + b.totalHa);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '• Panen: $totalJjg Jjg | Ha: ${WaFormatterService.fmtNum(totalHa)} | HK: $totalHk',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          Text(
+            '• Brondolan: ${WaFormatterService.fmtNum(totalBrndl)} kg (${lap.blokLhpList.length} Blok)',
+            style: const TextStyle(fontSize: 12, color: Colors.black87),
+          ),
+        ],
+      );
+    }
+
+    if (lap.jenisTemplate == JenisTemplate.restanPanen ||
+        lap.jenisTemplate == JenisTemplate.lhpRestanGabungan) {
+      final r = lap.restanData ?? RestanData();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '• Panen HI: ${r.panenHiJjg} Jjg (${WaFormatterService.fmtNum(r.panenHiKg)} kg) | Kirim: ${r.totalKirimJjg} Jjg (${WaFormatterService.fmtNum(r.totalKirimKg)} kg)',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '• Restan Blok: ${r.totalBlokRestanJjg} Jjg (${WaFormatterService.fmtNum(r.totalBlokRestanKg)} kg) | Terminal: ${r.totalTerminalJjg} Jjg (${WaFormatterService.fmtNum(r.totalTerminalKg)} kg)',
+            style: const TextStyle(fontSize: 12, color: Colors.black87),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '• TOTAL RESTAN HI: ${r.restanHiJjg} Jjg (${WaFormatterService.fmtNum(r.restanHiKg)} kg)',
+            style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF1B5E20)),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      children: lap.items
+          .map((sub) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '• ${sub.subJudul}: HI ${WaFormatterService.fmtNum(sub.actualHi)} | SHI ${WaFormatterService.fmtNum(sub.actualShi)}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ))
+          .toList(),
+    );
+  }
+}
+
