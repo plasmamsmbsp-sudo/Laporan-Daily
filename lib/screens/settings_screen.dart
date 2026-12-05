@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/ops_models.dart';
+import '../services/cloud_sync_service.dart';
 import '../services/storage_service.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -23,248 +25,109 @@ class _SettingsScreenState extends State<SettingsScreen>
   void initState() {
     super.initState();
     _tabCtrl = TabController(length: 5, vsync: this);
-    _load();
+    _loadAll();
   }
 
-  Future<void> _load() async {
-    final b = await StorageService.getBlokMasterList();
-    final p = await StorageService.getPemanenList();
-    final m = await StorageService.getMandorList();
-    final k = await StorageService.getKoperasiList();
-    final kat = await StorageService.getKategoriList();
+  @override
+  void dispose() {
+    _tabCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAll() async {
+    final bloks = await StorageService.getBlokMasterList();
+    final pems = await StorageService.getPemanenList();
+    final mands = await StorageService.getMandorList();
+    final kops = await StorageService.getKoperasiList();
+    final kats = await StorageService.getKategoriList();
+    if (!mounted) return;
     setState(() {
-      _blokList = b;
-      _pemanenList = p;
-      _mandorList = m;
-      _koperasiList = k;
-      _kategoriList = kat;
+      _blokList = bloks;
+      _pemanenList = pems;
+      _mandorList = mands;
+      _koperasiList = kops;
+      _kategoriList = kats;
     });
   }
 
-  void _blokDialog({int? editIndex}) {
-    final existing = editIndex != null ? _blokList[editIndex] : null;
-    final kodeCtrl = TextEditingController(text: existing?.kodeBlok ?? '');
-    final bjrCtrl = TextEditingController(
-        text: existing != null ? existing.bjr.toString() : '9.0');
-
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text(editIndex != null ? 'Edit Blok & BJR' : 'Tambah Blok & BJR'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: kodeCtrl,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                labelText: 'Kode Blok (misal: E006A)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: bjrCtrl,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'BJR Blok (kg/jjg)',
-                helperText: 'Otomatis menghitung Kg dari Jjg blok ini',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Batal')),
-          ElevatedButton(
-            onPressed: () async {
-              final kode = kodeCtrl.text.trim();
-              final bjr =
-                  double.tryParse(bjrCtrl.text.replaceAll(',', '.')) ?? 9.0;
-              if (kode.isEmpty) return;
-
-              if (editIndex != null) {
-                _blokList[editIndex] =
-                    BlokMasterConfig(kodeBlok: kode, bjr: bjr);
-              } else {
-                _blokList.add(BlokMasterConfig(kodeBlok: kode, bjr: bjr));
-              }
-              await StorageService.saveBlokMasterList(_blokList);
-              setState(() {});
-              if (mounted) Navigator.pop(context);
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
+  Future<void> _shareMasterJson() async {
+    final map = {
+      'kategori': _kategoriList.map((e) => e.toMap()).toList(),
+      'koperasi': _koperasiList,
+      'mandor': _mandorList,
+      'blokMaster': _blokList.map((e) => e.toMap()).toList(),
+      'pemanen': _pemanenList,
+    };
+    await Share.share(const JsonEncoder.withIndent('  ').convert(map));
   }
 
-  void _tambahTextDialog(String title, String hint, Function(String) onSave) {
+  Future<void> _importMasterDialog() async {
     final ctrl = TextEditingController();
-    showDialog(
+    await showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        title: Text(title),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Import Master JSON'),
         content: TextField(
           controller: ctrl,
-          textCapitalization: TextCapitalization.words,
-          decoration: InputDecoration(
-            hintText: hint,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Batal')),
-          ElevatedButton(
-            onPressed: () {
-              if (ctrl.text.trim().isNotEmpty) {
-                onSave(ctrl.text.trim());
-                Navigator.pop(context);
-              }
-            },
-            child: const Text('Simpan'),
-          )
-        ],
-      ),
-    );
-  }
-
-  void _tambahKategoriDialog() {
-    final namaCtrl = TextEditingController();
-    final satuanCtrl = TextEditingController(text: 'Ha');
-    final subCtrl = TextEditingController();
-    JenisTemplate selectedTemplate = JenisTemplate.singleTarget;
-
-    showDialog(
-      context: context,
-      builder: (_) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: const Text('Tambah Jenis Pekerjaan'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: namaCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'Nama Pekerjaan (misal: Pruning / LHP)',
-                      border: OutlineInputBorder()),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<JenisTemplate>(
-                  value: selectedTemplate,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                      labelText: 'Format Template WA',
-                      border: OutlineInputBorder()),
-                  items: const [
-                    DropdownMenuItem(
-                        value: JenisTemplate.singleTarget,
-                        child: Text('Format Tunggal (Pemupukan/Pruning)')),
-                    DropdownMenuItem(
-                        value: JenisTemplate.multiSubTarget,
-                        child: Text('Format Multi-Sub (Chemis Gawangan+CPT)')),
-                    DropdownMenuItem(
-                        value: JenisTemplate.panenDual,
-                        child: Text('Format Panen Target (Ha & Tonase)')),
-                    DropdownMenuItem(
-                        value: JenisTemplate.lhpPanen,
-                        child: Text('Format LHP Panen (Per Blok & Pemanen)')),
-                    DropdownMenuItem(
-                        value: JenisTemplate.restanPanen,
-                        child: Text('Format Restan dan Panen')),
-                  ],
-                  onChanged: (v) => setDlg(() => selectedTemplate = v!),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: satuanCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'Satuan Default (Ha / kg / pokok)',
-                      border: OutlineInputBorder()),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: subCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'Sub-Item Default (pisahkan koma)',
-                      border: OutlineInputBorder()),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Batal')),
-            ElevatedButton(
-              onPressed: () async {
-                if (namaCtrl.text.trim().isEmpty) return;
-                final subs = subCtrl.text
-                    .split(',')
-                    .map((e) => e.trim())
-                    .where((e) => e.isNotEmpty)
-                    .toList();
-                _kategoriList.add(KategoriPekerjaanConfig(
-                  id: DateTime.now().millisecondsSinceEpoch.toString(),
-                  nama: namaCtrl.text.trim(),
-                  template: selectedTemplate,
-                  defaultSatuan: satuanCtrl.text.trim(),
-                  defaultSubItems: subs,
-                ));
-                await StorageService.saveKategoriList(_kategoriList);
-                setState(() {});
-                if (mounted) Navigator.pop(ctx);
-              },
-              child: const Text('Simpan'),
-            )
-          ],
-        ),
-      ),
-    );
-  }
-    Future<void> _exportMasterWa() async {
-    final payload = await StorageService.exportMasterJson();
-    await Share.share(payload);
-  }
-
-  void _importMasterDialog() {
-    final ctrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Import Master Data dari WA'),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 5,
+          maxLines: 6,
           decoration: const InputDecoration(
-            hintText: 'Tempel teks KENCANA_MASTER:{...} dari WhatsApp',
+            hintText: 'Tempel teks JSON Master Data di sini...',
             border: OutlineInputBorder(),
           ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Batal')),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
           ElevatedButton(
             onPressed: () async {
-              final ok = await StorageService.importMasterJson(ctrl.text);
-              if (mounted) {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(ok
-                        ? 'Master Blok & BJR, Pemanen, Mandor berhasil di-import!'
-                        : 'Format teks tidak valid!'),
-                  ),
-                );
-                if (ok) _load();
+              try {
+                final map =
+                    json.decode(ctrl.text.trim()) as Map<String, dynamic>;
+                if (map['kategori'] != null) {
+                  await StorageService.saveKategoriList(
+                    List<KategoriPekerjaanConfig>.from(
+                      (map['kategori'] as List).map(
+                        (x) => KategoriPekerjaanConfig.fromMap(
+                            Map<String, dynamic>.from(x)),
+                      ),
+                    ),
+                  );
+                }
+                if (map['koperasi'] != null) {
+                  await StorageService.saveKoperasiList(
+                      List<String>.from(map['koperasi']));
+                }
+                if (map['mandor'] != null) {
+                  await StorageService.saveMandorList(
+                      List<String>.from(map['mandor']));
+                }
+                if (map['blokMaster'] != null) {
+                  await StorageService.saveBlokMasterList(
+                    List<BlokMasterConfig>.from(
+                      (map['blokMaster'] as List).map(
+                        (x) => BlokMasterConfig.fromMap(
+                            Map<String, dynamic>.from(x)),
+                      ),
+                    ),
+                  );
+                }
+                if (map['pemanen'] != null) {
+                  await StorageService.savePemanenList(
+                      List<String>.from(map['pemanen']));
+                }
+                await CloudSyncService.pushMasterDataToCloud();
+                if (ctx.mounted) Navigator.pop(ctx);
+                await _loadAll();
+              } catch (_) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        backgroundColor: Colors.red,
+                        content: Text('Format JSON tidak valid!')),
+                  );
+                }
               }
             },
             child: const Text('Import'),
@@ -274,21 +137,209 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  @override
+  Future<void> _blokDialog({int? editIndex}) async {
+    final isEdit = editIndex != null;
+    final kodeCtrl = TextEditingController(
+        text: isEdit ? _blokList[editIndex].kodeBlok : '');
+    final bjrCtrl = TextEditingController(
+        text: isEdit ? _blokList[editIndex].bjr.toString() : '15.0');
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isEdit ? 'Edit Blok & BJR' : 'Tambah Blok & BJR'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: kodeCtrl,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Kode Blok (Misal: A01)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: bjrCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'BJR (kg/jjg)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final kode = kodeCtrl.text.trim().toUpperCase();
+              final bjr =
+                  double.tryParse(bjrCtrl.text.trim().replaceAll(',', '.')) ??
+                      0;
+              if (kode.isEmpty) return;
+              if (isEdit) {
+                _blokList[editIndex] =
+                    BlokMasterConfig(kodeBlok: kode, bjr: bjr);
+              } else {
+                _blokList.add(BlokMasterConfig(kodeBlok: kode, bjr: bjr));
+              }
+              await StorageService.saveBlokMasterList(_blokList);
+              await CloudSyncService.pushMasterDataToCloud();
+              if (ctx.mounted) Navigator.pop(ctx);
+              setState(() {});
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _tambahTextDialog(
+      String title, String hint, Future<void> Function(String) onSave) async {
+    final ctrl = TextEditingController();
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: ctrl,
+          decoration: InputDecoration(
+            hintText: hint,
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final val = ctrl.text.trim();
+              if (val.isEmpty) return;
+              await onSave(val);
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _tambahKategoriDialog() async {
+    final namaCtrl = TextEditingController();
+    final satuanCtrl = TextEditingController(text: 'Ha');
+    JenisTemplate selectedTemplate = JenisTemplate.rawatPupuk;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => AlertDialog(
+          title: const Text('Tambah Jenis Pekerjaan'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: namaCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Pekerjaan (Misal: Chemis)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: satuanCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Satuan Default (Ha / Kg / Pokok)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<JenisTemplate>(
+                value: selectedTemplate,
+                decoration: const InputDecoration(
+                  labelText: 'Format Form',
+                  border: OutlineInputBorder(),
+                ),
+                items: JenisTemplate.values
+                    .map((t) => DropdownMenuItem(value: t, child: Text(t.name)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setSt(() => selectedTemplate = v);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final nama = namaCtrl.text.trim();
+                if (nama.isEmpty) return;
+                _kategoriList.add(
+                  KategoriPekerjaanConfig(
+                    id: 'kat_${DateTime.now().millisecondsSinceEpoch}',
+                    nama: nama,
+                    template: selectedTemplate,
+                    defaultSatuan: satuanCtrl.text.trim().isEmpty
+                        ? 'Ha'
+                        : satuanCtrl.text.trim(),
+                  ),
+                );
+                await StorageService.saveKategoriList(_kategoriList);
+                await CloudSyncService.pushMasterDataToCloud();
+                if (ctx.mounted) Navigator.pop(ctx);
+                setState(() {});
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+    @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Master Data & BJR Blok'),
+        title: const Text('Master Data & BJR'),
         actions: [
           IconButton(
-            tooltip: 'Bagikan Master Data ke WA',
             icon: const Icon(Icons.share),
-            onPressed: _exportMasterWa,
+            tooltip: 'Share Master JSON',
+            onPressed: _shareMasterJson,
           ),
           IconButton(
-            tooltip: 'Import Master Data dari WA',
             icon: const Icon(Icons.download_rounded),
+            tooltip: 'Import Master JSON',
             onPressed: _importMasterDialog,
+          ),
+          IconButton(
+            icon: const Icon(Icons.cloud_upload_rounded),
+            tooltip: 'Upload Master Data ke Cloud (Semua Tim)',
+            onPressed: () async {
+              final ok = await CloudSyncService.pushMasterDataToCloud();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  backgroundColor: ok ? const Color(0xFF15803D) : Colors.red,
+                  content: Text(ok
+                      ? 'Master Data & BJR berhasil di-upload ke Cloud untuk semua tim!'
+                      : 'Gagal upload Master Data: ${CloudSyncService.lastSyncError}'),
+                ),
+              );
+            },
           ),
         ],
         bottom: TabBar(
@@ -344,6 +395,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                           onPressed: () async {
                             _blokList.removeAt(entry.key);
                             await StorageService.saveBlokMasterList(_blokList);
+                            await CloudSyncService.pushMasterDataToCloud();
                             setState(() {});
                           },
                         ),
@@ -364,11 +416,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                 'Tambah Pemanen', 'Contoh: Arnoldus', (val) async {
               _pemanenList.add(val);
               await StorageService.savePemanenList(_pemanenList);
+              await CloudSyncService.pushMasterDataToCloud();
               setState(() {});
             }),
             onDelete: (idx) async {
               _pemanenList.removeAt(idx);
               await StorageService.savePemanenList(_pemanenList);
+              await CloudSyncService.pushMasterDataToCloud();
               setState(() {});
             },
           ),
@@ -382,11 +436,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                 _tambahTextDialog('Tambah Mandor', 'Nama Mandor', (val) async {
               _mandorList.add(val);
               await StorageService.saveMandorList(_mandorList);
+              await CloudSyncService.pushMasterDataToCloud();
               setState(() {});
             }),
             onDelete: (idx) async {
               _mandorList.removeAt(idx);
               await StorageService.saveMandorList(_mandorList);
+              await CloudSyncService.pushMasterDataToCloud();
               setState(() {});
             },
           ),
@@ -400,11 +456,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                 'Tambah Koperasi / Unit', 'Contoh: KOP. BSP', (val) async {
               _koperasiList.add(val);
               await StorageService.saveKoperasiList(_koperasiList);
+              await CloudSyncService.pushMasterDataToCloud();
               setState(() {});
             }),
             onDelete: (idx) async {
               _koperasiList.removeAt(idx);
               await StorageService.saveKoperasiList(_koperasiList);
+              await CloudSyncService.pushMasterDataToCloud();
               setState(() {});
             },
           ),
@@ -435,6 +493,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       onPressed: () async {
                         _kategoriList.removeAt(entry.key);
                         await StorageService.saveKategoriList(_kategoriList);
+                        await CloudSyncService.pushMasterDataToCloud();
                         setState(() {});
                       },
                     ),
