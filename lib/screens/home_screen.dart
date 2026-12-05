@@ -326,25 +326,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _lanjutkanLaporan(RealisasiLaporan lap) async {
-    if (lap.isLockedByHost && !_isHost) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: Colors.red,
-          content: Text('Data dikunci HOST. Hubungi Asisten untuk membuka kunci.'),
-        ),
-      );
-      return;
-    }
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => InputRealisasiScreen(continueFrom: lap),
-      ),
-    );
-    _loadData();
-  }
-
   Future<void> _bukaRaporPanen() async {
     await Navigator.push(
       context,
@@ -396,6 +377,216 @@ class _HomeScreenState extends State<HomeScreen> {
     } finally {
       if (mounted) setState(() => _isQuickExcel = false);
     }
+  }
+    void _tampilkanOpsiLaporan(RealisasiLaporan lap) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        final tglStr = DateFormat('dd MMM yyyy', 'id_ID').format(lap.tanggal);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  lap.namaAktivitas.toUpperCase(),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF064E3B),
+                  ),
+                ),
+                Text(
+                  '$tglStr  •  ${lap.koperasi}  •  Mandor: ${lap.mandor}',
+                  style: const TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+                const Divider(height: 22),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDBEAFE),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.visibility_rounded,
+                        color: Color(0xFF1D4ED8)),
+                  ),
+                  title: const Text('Lihat Detail Laporan',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text(
+                      'Tampilan baca-saja untuk cek rincian data tanpa mengubah',
+                      style: TextStyle(fontSize: 11.5)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _bukaLihatDetailDialog(lap);
+                  },
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDCFCE7),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.edit_document,
+                        color: Color(0xFF047857)),
+                  ),
+                  title: const Text('Edit Laporan Ini (Tanggal Sama)',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text(
+                      'Ubah/tambah data & simpan menimpa di baris yang sama',
+                      style: TextStyle(fontSize: 11.5)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _editLaporanSama(lap);
+                  },
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.fast_forward_rounded,
+                        color: Color(0xFFB45309)),
+                  ),
+                  title: const Text('Lanjut ke Tanggal Berikutnya',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text(
+                      'Bawa saldo/struktur pekerjaan ini ke laporan hari baru',
+                      style: TextStyle(fontSize: 11.5)),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _lanjutTanggalBerikutnya(lap);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _bukaLihatDetailDialog(RealisasiLaporan lap) {
+    final teksRincian = WaFormatterService.generateWhatsAppText(lap);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            const Icon(Icons.assignment_turned_in_rounded,
+                color: Color(0xFF064E3B)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Detail ${lap.namaAktivitas}',
+                style:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Container(
+            width: double.maxFinite,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: SelectableText(
+              teksRincian,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12,
+                height: 1.4,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Tutup'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF064E3B),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _editLaporanSama(lap);
+            },
+            icon: const Icon(Icons.edit, size: 16),
+            label: const Text('Edit Data'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editLaporanSama(RealisasiLaporan lap) async {
+    if (lap.isLockedByHost && !_isHost) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: Colors.red,
+          content: Text('Data dikunci HOST. Hubungi Asisten untuk membuka kunci.'),
+        ),
+      );
+      return;
+    }
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InputRealisasiScreen(existing: lap),
+      ),
+    );
+    _loadData();
+  }
+
+  Future<void> _lanjutTanggalBerikutnya(RealisasiLaporan lap) async {
+    if (lap.isLockedByHost && !_isHost) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: Colors.red,
+          content: Text('Data dikunci HOST. Hubungi Asisten untuk membuka kunci.'),
+        ),
+      );
+      return;
+    }
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InputRealisasiScreen(continueFrom: lap),
+      ),
+    );
+    _loadData();
   }
     @override
   Widget build(BuildContext context) {
@@ -660,7 +851,6 @@ class _HomeScreenState extends State<HomeScreen> {
         onRefresh: () => _syncCloud(silent: false),
         child: CustomScrollView(
           slivers: [
-            // 1. EXECUTIVE HERO COMMAND BANNER
             SliverToBoxAdapter(
               child: Container(
                 decoration: const BoxDecoration(
@@ -682,7 +872,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Filter Unit Pil Interaktif di Hero
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
@@ -724,8 +913,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-
-                    // Kartu Glassmorphism Utama
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
@@ -818,7 +1005,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                           const SizedBox(height: 12),
-                          // Progress Bar Rasio Evakuasi ke PKS
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -861,8 +1047,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-
-                    // 4 Tombol Quick Action Elegan
                     Row(
                       children: [
                         Expanded(
@@ -877,7 +1061,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 MaterialPageRoute(
                                     builder: (_) =>
                                         const InputRealisasiScreen()),
-                         );
+                              );
                               _loadData();
                             },
                           ),
@@ -920,10 +1104,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-            ),
-
-            // 2. SPOTLIGHT TOP 3 PEMANEN HARI INI (MUNCUL OTOMATIS JIKA ADA LHP HI)
-            if (todayAgg.pemanenRanking.isNotEmpty)
+            ),            if (todayAgg.pemanenRanking.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -947,10 +1128,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          const Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Row(
+                              Row(
                                 children: [
                                   Icon(Icons.workspace_premium_rounded,
                                       color: Color(0xFFD97706), size: 18),
@@ -966,7 +1147,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 ],
                               ),
-                              const Text(
+                              Text(
                                 'Lihat Semua ›',
                                 style: TextStyle(
                                   fontSize: 11,
@@ -1047,8 +1228,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-
-            // 3. FILTER KATEGORI HORIZONTAL
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
@@ -1098,8 +1277,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-
-            // 4. DAFTAR KARTU LAPORAN ELEGAN
             if (filtered.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -1288,158 +1465,172 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(width: 5, color: accentColor),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => _tampilkanOpsiLaporan(lap),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(width: 5, color: accentColor),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: badgeBg,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                lap.namaAktivitas.toUpperCase(),
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 11.5,
-                                  color: accentColor,
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: badgeBg,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    lap.namaAktivitas.toUpperCase(),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 11.5,
+                                      color: accentColor,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
+                              const SizedBox(width: 6),
+                              if (lap.isLockedByHost)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEF3C7),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.lock,
+                                          size: 11, color: Color(0xFFB45309)),
+                                      SizedBox(width: 3),
+                                      Text('TERKUNCI',
+                                          style: TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFFB45309))),
+                                    ],
+                                  ),
+                                ),
+                            ],
                           ),
-                          const SizedBox(width: 6),
-                          if (lap.isLockedByHost)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
-                                borderRadius: BorderRadius.circular(6),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              const Icon(Icons.calendar_today_rounded,
+                                  size: 12.5, color: Color(0xFF64748B)),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  '$tglStr  •  ${lap.koperasi}  •  Mandor: ${lap.mandor}',
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF475569)),
+                                ),
                               ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.lock,
-                                      size: 11, color: Color(0xFFB45309)),
-                                  SizedBox(width: 3),
-                                  Text('TERKUNCI',
-                                      style: TextStyle(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFFB45309))),
-                                ],
+                            ],
+                          ),
+                          const Divider(height: 18),
+                          _buildCardRingkasan(lap),
+                          const Divider(height: 18),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFF064E3B),
+                                  side: const BorderSide(
+                                      color: Color(0xFF064E3B)),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10)),
+                                ),
+                                onPressed: () => _tampilkanOpsiLaporan(lap),
+                                icon: const Icon(Icons.tune_rounded, size: 16),
+                                label: const Text('Lihat / Edit / Lanjut',
+                                    style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold)),
                               ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          const Icon(Icons.calendar_today_rounded,
-                              size: 12.5, color: Color(0xFF64748B)),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            child: Text(
-                              '$tglStr  •  ${lap.koperasi}  •  Mandor: ${lap.mandor}',
-                              style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF475569)),
-                            ),
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  elevation: 0,
+                                  backgroundColor: const Color(0xFF059669),
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10)),
+                                ),
+                                onPressed: () => _kirimTeksWA(lap),
+                                icon: const Icon(Icons.share, size: 16),
+                                label: const Text('Kirim WA',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold)),
+                              ),
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10)),
+                                ),
+                                onPressed: () => _bukaPosterAI(lap),
+                                icon:
+                                    const Icon(Icons.image_outlined, size: 16),
+                                label: const Text('Poster',
+                                    style: TextStyle(fontSize: 12)),
+                              ),
+                              IconButton(
+                                tooltip: lap.isLockedByHost
+                                    ? 'Buka Kunci'
+                                    : 'Kunci Laporan',
+                                icon: Icon(
+                                  lap.isLockedByHost
+                                      ? Icons.lock
+                                      : Icons.lock_open,
+                                  size: 20,
+                                  color: lap.isLockedByHost
+                                      ? Colors.amber.shade800
+                                      : Colors.grey,
+                                ),
+                                onPressed: () => _toggleLockLaporan(lap),
+                              ),
+                              IconButton(
+                                tooltip: 'Hapus Laporan',
+                                icon: const Icon(Icons.delete_outline,
+                                    size: 20, color: Colors.red),
+                                onPressed: () => _hapusLaporan(lap),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                      const Divider(height: 18),
-                      _buildCardRingkasan(lap),
-                      const Divider(height: 18),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF064E3B),
-                              side: const BorderSide(color: Color(0xFF064E3B)),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10)),
-                            ),
-                            onPressed: () => _lanjutkanLaporan(lap),
-                            icon: const Icon(Icons.edit_note, size: 16),
-                            label: const Text('Edit / Lanjut',
-                                style: TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.bold)),
-                          ),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              elevation: 0,
-                              backgroundColor: const Color(0xFF059669),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10)),
-                            ),
-                            onPressed: () => _kirimTeksWA(lap),
-                            icon: const Icon(Icons.share, size: 16),
-                            label: const Text('Kirim WA',
-                                style: TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.bold)),
-                          ),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10)),
-                            ),
-                            onPressed: () => _bukaPosterAI(lap),
-                            icon: const Icon(Icons.image_outlined, size: 16),
-                            label: const Text('Poster',
-                                style: TextStyle(fontSize: 12)),
-                          ),
-                          IconButton(
-                            tooltip: lap.isLockedByHost
-                                ? 'Buka Kunci'
-                                : 'Kunci Laporan',
-                            icon: Icon(
-                              lap.isLockedByHost ? Icons.lock : Icons.lock_open,
-                              size: 20,
-                              color: lap.isLockedByHost
-                                  ? Colors.amber.shade800
-                                  : Colors.grey,
-                            ),
-                            onPressed: () => _toggleLockLaporan(lap),
-                          ),
-                          IconButton(
-                            tooltip: 'Hapus Laporan',
-                            icon: const Icon(Icons.delete_outline,
-                                size: 20, color: Colors.red),
-                            onPressed: () => _hapusLaporan(lap),
-                          ),
-                        ],
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
-    Widget _buildCardRingkasan(RealisasiLaporan lap) {
+
+  Widget _buildCardRingkasan(RealisasiLaporan lap) {
     if (lap.jenisTemplate == JenisTemplate.lhpPanen) {
       final totalJjg =
           lap.blokLhpList.fold<int>(0, (s, b) => s + b.totalJjg);
@@ -1573,3 +1764,5 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
+
+       
