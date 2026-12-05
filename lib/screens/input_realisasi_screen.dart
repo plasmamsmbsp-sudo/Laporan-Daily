@@ -245,71 +245,127 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
     });
   }
 
+  String _normBlok(String s) =>
+      s.replaceAll('.', '').replaceAll(' ', '').toUpperCase().trim();
+
   Future<void> _initAutoRestan() async {
-    final prevRestan =
-        await StorageService.getLatestRestanByKoperasi(_selectedKoperasi);
-    final latestLhp =
-        await StorageService.getLatestLhpByKoperasi(_selectedKoperasi);
+    final allLaps = await StorageService.getLaporanList();
+    final targetDate = DateTime(_tanggal.year, _tanggal.month, _tanggal.day);
+
+    // 1. Cari Restan terakhir SEBELUM tanggal yang dipilih (estafet nyambung terus per tanggal)
+    RealisasiLaporan? prevRestan;
+    for (final lap in allLaps) {
+      if (lap.koperasi != _selectedKoperasi) continue;
+      if (lap.id == widget.existing?.id) continue;
+      final isRestan = lap.jenisTemplate == JenisTemplate.restanPanen ||
+          lap.jenisTemplate == JenisTemplate.lhpRestanGabungan;
+      if (!isRestan) continue;
+
+      final lapDate =
+          DateTime(lap.tanggal.year, lap.tanggal.month, lap.tanggal.day);
+      if (lapDate.isBefore(targetDate)) {
+        if (prevRestan == null || lap.tanggal.isAfter(prevRestan.tanggal)) {
+          prevRestan = lap;
+        }
+      }
+    }
+
+    // 2. Kumpulkan SEMUA LHP Panen pada TANGGAL YANG SAMA & koperasi yang sama
+    final lhpHariIni = allLaps.where((lap) {
+      if (lap.koperasi != _selectedKoperasi) continue;
+      if (lap.jenisTemplate != JenisTemplate.lhpPanen) continue;
+      final lapDate =
+          DateTime(lap.tanggal.year, lap.tanggal.month, lap.tanggal.day);
+      return lapDate == targetDate;
+    }).toList();
 
     int kmrnJjg = 0;
     double kmrnKg = 0;
     final Map<String, RestanBlokEntry> blokMap = {};
-    final List<RestanBlokEntry> terminalList = [];
+    final Map<String, RestanBlokEntry> termMap = {};
 
     if (prevRestan != null && prevRestan.restanData != null) {
       final pr = prevRestan.restanData!;
       kmrnJjg = pr.restanHiJjg;
       kmrnKg = pr.restanHiKg;
+
       for (final b in pr.blokRestanList) {
-        final key = b.blok.trim();
-        final bjr = StorageService.getBjrForBlok(_blokMasterList, key);
-        blokMap[key] = RestanBlokEntry(
-            blok: key, jjg: b.jjg, kg: b.kg > 0 ? b.kg : (b.jjg * bjr));
+        final key = _normBlok(b.blok);
+        final bjr = StorageService.getBjrForBlok(_blokMasterList, b.blok);
+        final kgVal = b.kg > 0 ? b.kg : (b.jjg * bjr);
+        if (blokMap.containsKey(key)) {
+          final old = blokMap[key]!;
+          blokMap[key] = RestanBlokEntry(
+              blok: old.blok, jjg: old.jjg + b.jjg, kg: old.kg + kgVal);
+        } else {
+          blokMap[key] =
+              RestanBlokEntry(blok: b.blok.trim(), jjg: b.jjg, kg: kgVal);
+        }
       }
+
       for (final t in pr.terminalRestanList) {
+        final key = _normBlok(t.blok);
         final bjr = StorageService.getBjrForBlok(_blokMasterList, t.blok);
-        terminalList.add(RestanBlokEntry(
-            blok: t.blok, jjg: t.jjg, kg: t.kg > 0 ? t.kg : (t.jjg * bjr)));
+        final kgVal = t.kg > 0 ? t.kg : (t.jjg * bjr);
+        if (termMap.containsKey(key)) {
+          final old = termMap[key]!;
+          termMap[key] = RestanBlokEntry(
+              blok: old.blok, jjg: old.jjg + t.jjg, kg: old.kg + kgVal);
+        } else {
+          termMap[key] =
+              RestanBlokEntry(blok: t.blok.trim(), jjg: t.jjg, kg: kgVal);
+        }
       }
     }
 
     int panenJjg = 0;
     double panenKg = 0;
     double brondol = 0;
-    final List<RestanBlokEntry> panenPerBlok = [];
+    final Map<String, RestanBlokEntry> panenPerBlokMap = {};
 
-    if (latestLhp != null && latestLhp.blokLhpList.isNotEmpty) {
-      for (final b in latestLhp.blokLhpList) {
-        final key = b.kodeBlok.trim();
-        final bjr = StorageService.getBjrForBlok(_blokMasterList, key);
+    for (final lhp in lhpHariIni) {
+      for (final b in lhp.blokLhpList) {
+        final key = _normBlok(b.kodeBlok);
+        final bjr = StorageService.getBjrForBlok(_blokMasterList, b.kodeBlok);
         final int bJjg = b.totalJjg.toInt();
         final double bKg = double.parse((bJjg * bjr).toStringAsFixed(0));
+
         panenJjg += bJjg;
         panenKg += bKg;
         brondol += b.totalBrndl;
-        panenPerBlok.add(RestanBlokEntry(blok: key, jjg: bJjg, kg: bKg));
 
+        if (panenPerBlokMap.containsKey(key)) {
+          final old = panenPerBlokMap[key]!;
+          panenPerBlokMap[key] = RestanBlokEntry(
+              blok: old.blok, jjg: old.jjg + bJjg, kg: old.kg + bKg);
+        } else {
+          panenPerBlokMap[key] =
+              RestanBlokEntry(blok: b.kodeBlok.trim(), jjg: bJjg, kg: bKg);
+        }
+
+        // Panen HI otomatis menambah stok Blok Restan (TPH)
         if (blokMap.containsKey(key)) {
           final old = blokMap[key]!;
           blokMap[key] = RestanBlokEntry(
-              blok: key, jjg: old.jjg + bJjg, kg: old.kg + bKg);
+              blok: old.blok, jjg: old.jjg + bJjg, kg: old.kg + bKg);
         } else {
-          blokMap[key] = RestanBlokEntry(blok: key, jjg: bJjg, kg: bKg);
+          blokMap[key] =
+              RestanBlokEntry(blok: b.kodeBlok.trim(), jjg: bJjg, kg: bKg);
         }
       }
     }
 
     setState(() {
-      _isContinuedMode = (prevRestan != null || latestLhp != null);
+      _isContinuedMode = (prevRestan != null || lhpHariIni.isNotEmpty);
       _resKmrnJjgCtrl.text = kmrnJjg.toString();
       _resKmrnKgCtrl.text = _cleanNum(kmrnKg);
       _resPanenJjgCtrl.text = panenJjg.toString();
       _resPanenKgCtrl.text = _cleanNum(panenKg);
       _resBrondolCtrl.text = _cleanNum(brondol);
-      _panenBlokSummary = panenPerBlok;
+      _panenBlokSummary = panenPerBlokMap.values.toList();
 
       _baseBlokRestan = blokMap.values.toList();
-      _baseTerminalRestan = terminalList;
+      _baseTerminalRestan = termMap.values.toList();
       _kirimForms.clear();
       _terminalRestanForms.clear();
       for (final t in _baseTerminalRestan) {
@@ -322,9 +378,6 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
       _recalculateBlokRestanAfterShipment();
     });
   }
-
-  String _normBlok(String s) =>
-      s.replaceAll('.', '').replaceAll(' ', '').toUpperCase().trim();
 
   void _recalculateBlokRestanAfterShipment() {
     // 1. Stok awal terminal per blok
@@ -528,7 +581,12 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
                       firstDate: DateTime(2024),
                       lastDate: DateTime(2030),
                     );
-                    if (picked != null) setState(() => _tanggal = picked);
+                    if (picked != null) {
+                      setState(() => _tanggal = picked);
+                      if (isRestanType) {
+                        await _initAutoRestan();
+                      }
+                    }
                   },
                   child: InputDecorator(
                     decoration: const InputDecoration(
@@ -552,11 +610,15 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
                   items: _koperasiList
                       .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                       .toList(),
-                  onChanged: (v) {
+                  onChanged: (v) async {
                     if (v == null) return;
                     setState(() => _selectedKoperasi = v);
-                    if (_selectedKategori != null && widget.existing == null) {
-                      _loadDefaultOrPrevious(_selectedKategori!);
+                    if (_selectedKategori != null) {
+                      if (isRestanType) {
+                        await _initAutoRestan();
+                      } else if (widget.existing == null) {
+                        await _loadDefaultOrPrevious(_selectedKategori!);
+                      }
                     }
                   },
                 ),
