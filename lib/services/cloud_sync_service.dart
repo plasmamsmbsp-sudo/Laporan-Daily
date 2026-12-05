@@ -10,6 +10,7 @@ class CloudSyncService {
   static const String _defaultSupabaseAnonKey =
       'sb_publishable_JYCCxTQIYubHth9zKMKB3w_JpxIvwwD';
 
+  static const String _masterRecordId = 'MASTER_CONFIG_GLOBAL';
   static const String _keyCloudUrl = 'kencana_supabase_url_v1';
   static const String _keyCloudAnon = 'kencana_supabase_anon_v1';
   static const String _keyIsHostMode = 'kencana_is_host_mode_v1';
@@ -88,6 +89,44 @@ class CloudSyncService {
       h['Authorization'] = 'Bearer $anonKey';
     }
     return h;
+  }
+
+  static Future<bool> pushMasterDataToCloud() async {
+    try {
+      final url = await getCloudUrl();
+      final key = await getAnonKey();
+      if (url.isEmpty || key.isEmpty || key == 'TEMPEL_ANON_KEY_DISINI') {
+        lastSyncError = 'URL/Key Supabase kosong';
+        return false;
+      }
+
+      final masterJsonStr = await StorageService.exportMasterJsonString();
+      final masterMap = json.decode(masterJsonStr) as Map<String, dynamic>;
+
+      final endpoint = Uri.parse('$url/rest/v1/laporan_realisasi');
+      final res = await http
+          .post(
+            endpoint,
+            headers: _headers(key),
+            body: json.encode({
+              'id': _masterRecordId,
+              'payload': masterMap,
+              'updated_at': DateTime.now().toIso8601String(),
+              'is_locked': true,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        lastSyncError = '';
+        return true;
+      }
+      lastSyncError = 'HTTP ${res.statusCode}: ${res.body}';
+      return false;
+    } catch (e) {
+      lastSyncError = e.toString();
+      return false;
+    }
   }
 
   static Future<bool> pushLaporanToCloud(RealisasiLaporan lap) async {
@@ -174,8 +213,17 @@ class CloudSyncService {
 
       int updatedCount = 0;
       for (final row in rows) {
+        final rowId = row['id']?.toString() ?? '';
         final rawPayload = row['payload'];
         if (rawPayload == null) continue;
+
+        if (rowId == _masterRecordId) {
+          final okMaster = await StorageService.importMasterJsonString(
+              json.encode(rawPayload));
+          if (okMaster) updatedCount++;
+          continue;
+        }
+
         final cloudItem = RealisasiLaporan.fromMap(
             Map<String, dynamic>.from(rawPayload as Map));
         cloudItem.isLockedByHost =
