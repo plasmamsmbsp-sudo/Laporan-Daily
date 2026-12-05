@@ -584,27 +584,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
-                if (lap.isLockedByHost)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.shade100,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.lock, size: 12, color: Colors.amber),
-                        SizedBox(width: 4),
-                        Text('TERKUNCI',
-                            style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.brown)),
-                      ],
-                    ),
-                  ),
               ],
             ),
             const SizedBox(height: 4),
@@ -644,7 +623,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: Icon(
                     lap.isLockedByHost ? Icons.lock : Icons.lock_open,
                     size: 20,
-                    color: lap.isLockedByHost ? Colors.amber.shade800 : Colors.grey,
+                    color:
+                        lap.isLockedByHost ? Colors.amber.shade800 : Colors.grey,
                   ),
                   onPressed: () => _toggleLockLaporan(lap),
                 ),
@@ -676,13 +656,47 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '• Panen: $totalJjg Jjg | Ha: ${WaFormatterService.fmtNum(totalHa)} | HK: $totalHk',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            '• Total Panen: $totalJjg Jjg | Ha: ${WaFormatterService.fmtNum(totalHa)} | HK: $totalHk | Brdl: ${WaFormatterService.fmtNum(totalBrndl)} kg (${lap.blokLhpList.length} Blok)',
+            style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF1B5E20)),
           ),
-          Text(
-            '• Brondolan: ${WaFormatterService.fmtNum(totalBrndl)} kg (${lap.blokLhpList.length} Blok)',
-            style: const TextStyle(fontSize: 12, color: Colors.black87),
-          ),
+          if (lap.blokLhpList.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ...lap.blokLhpList.map((b) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Blok ${b.kodeBlok}${b.isScoutHarvesting ? " (Scout)" : ""} • ${b.totalJjg} Jjg | ${WaFormatterService.fmtNum(b.totalHa)} Ha | Brdl ${WaFormatterService.fmtNum(b.totalBrndl)} kg',
+                      style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF14532D)),
+                    ),
+                    const SizedBox(height: 3),
+                    ...b.pemanenList.map((p) => Padding(
+                          padding: const EdgeInsets.only(left: 6, top: 2),
+                          child: Text(
+                            '- ${p.nama}: ${p.jjg} Jjg | ${WaFormatterService.fmtNum(p.ha)} Ha | Brdl ${WaFormatterService.fmtNum(p.brndl)} kg',
+                            style: const TextStyle(
+                                fontSize: 11.5, color: Colors.black87),
+                          ),
+                        )),
+                  ],
+                ),
+              );
+            }),
+          ],
         ],
       );
     }
@@ -734,4 +748,3 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
-
