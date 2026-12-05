@@ -28,8 +28,9 @@ jobs:
           flutter-version: '3.27.4'
           channel: 'stable'
 
-      - name: Siapkan Keystore Permanen (Gratis)
+      - name: Generate Android v2 Project & Keystore Permanen
         run: |
+          flutter create --platforms=android .
           mkdir -p android/app/keystore
           if [ ! -f android/app/keystore/plasma-release.jks ]; then
             keytool -genkey -v \
@@ -47,6 +48,48 @@ jobs:
             echo "NEW_KEYSTORE=false" >> $GITHUB_ENV
           fi
 
+      - name: Konfigurasi Signing Release di Gradle
+        run: |
+          if [ -f android/app/build.gradle ]; then
+            cat << 'EOF' >> android/app/build.gradle
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("keystore/plasma-release.jks")
+                      storePassword "plasma123456"
+                      keyAlias "plasma_key"
+                      keyPassword "plasma123456"
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          EOF
+          elif [ -f android/app/build.gradle.kts ]; then
+            cat << 'EOF' >> android/app/build.gradle.kts
+
+          android {
+              signingConfigs {
+                  create("release") {
+                      storeFile = file("keystore/plasma-release.jks")
+                      storePassword = "plasma123456"
+                      keyAlias = "plasma_key"
+                      keyPassword = "plasma123456"
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      signingConfig = signingConfigs.getByName("release")
+                  }
+              }
+          }
+          EOF
+          fi
+
       - name: Simpan Kunci Tanda Tangan Permanen (Auto-Update)
         if: env.NEW_KEYSTORE == 'true'
         run: |
@@ -56,9 +99,10 @@ jobs:
           git commit -m "chore: simpan keystore permanen untuk auto-update APK" || true
           git push || true
 
-      - name: Get Dependencies & Build APK
+      - name: Get Dependencies, Generate Launcher Icon & Build APK
         run: |
           flutter pub get
+          dart run flutter_launcher_icons || true
           flutter build apk --release
 
       - name: Upload APK
