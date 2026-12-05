@@ -93,21 +93,34 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
       }
     } else if (widget.continueFrom != null) {
       final prev = widget.continueFrom!;
+      final prevDate =
+          DateTime(prev.tanggal.year, prev.tanggal.month, prev.tanggal.day);
+      final now = DateTime.now();
+      final todayDate = DateTime(now.year, now.month, now.day);
+      final isRestan = prev.jenisTemplate == JenisTemplate.restanPanen ||
+          prev.jenisTemplate == JenisTemplate.lhpRestanGabungan;
+
       setState(() {
-        _tanggal = DateTime.now();
+        _tanggal = isRestan ? prev.tanggal : DateTime.now();
         _selectedKoperasi = prev.koperasi;
         _selectedMandor = prev.mandor;
         _namaAktivitasCtrl.text = prev.namaAktivitas;
+        _catatanCtrl.text = prev.catatan;
         _selectedKategori = kats.firstWhere(
           (k) => k.id == prev.kategoriId,
           orElse: () => kats.first,
         );
       });
+
       if (prev.jenisTemplate == JenisTemplate.lhpPanen) {
-        _initDefaultLhp();
-      } else if (prev.jenisTemplate == JenisTemplate.restanPanen ||
-          prev.jenisTemplate == JenisTemplate.lhpRestanGabungan) {
-        await _initAutoRestan();
+        if (prevDate == todayDate) {
+          _loadLhpFromExisting(prev);
+        } else {
+          _initDefaultLhp();
+        }
+      } else if (isRestan) {
+        // Muat data kirim & restan yang sudah tersimpan pada laporan ini agar tidak hilang
+        _loadRestanFromExisting(prev);
       } else {
         _applyContinuedFrom(prev);
       }
@@ -195,6 +208,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
 
   void _loadLhpFromExisting(RealisasiLaporan ex) {
     setState(() {
+      _isContinuedMode = true;
       _lhpBlokForms.clear();
       for (final b in ex.blokLhpList) {
         _lhpBlokForms.add(_BlokLhpForm(
@@ -215,6 +229,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
     void _loadRestanFromExisting(RealisasiLaporan ex) {
     final r = ex.restanData ?? RestanData();
     setState(() {
+      _isContinuedMode = true;
       _resKmrnJjgCtrl.text = r.restanKmrnJjg.toString();
       _resKmrnKgCtrl.text = _cleanNum(r.restanKmrnKg);
       _resPanenJjgCtrl.text = r.panenHiJjg.toString();
@@ -225,38 +240,101 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
       _kirimForms.clear();
       for (final k in r.kirimList) {
         _kirimForms.add(_RestanRowForm(
-            blok: k.blok, jjg: k.jjg.toString(), kg: _cleanNum(k.kg)));
+          blok: k.blok,
+          jjg: k.jjg.toString(),
+          kg: _cleanNum(k.kg),
+          brndl: _cleanNum(k.brndlKg),
+        ));
       }
+
       _blokRestanForms.clear();
       _baseBlokRestan = [];
       for (final b in r.blokRestanList) {
         _blokRestanForms.add(_RestanRowForm(
-            blok: b.blok, jjg: b.jjg.toString(), kg: _cleanNum(b.kg)));
-        _baseBlokRestan.add(RestanBlokEntry(blok: b.blok, jjg: b.jjg, kg: b.kg));
+          blok: b.blok,
+          jjg: b.jjg.toString(),
+          kg: _cleanNum(b.kg),
+          brndl: _cleanNum(b.brndlKg),
+        ));
       }
+
       _terminalRestanForms.clear();
       _baseTerminalRestan = [];
       for (final t in r.terminalRestanList) {
         _terminalRestanForms.add(_RestanRowForm(
-            blok: t.blok, jjg: t.jjg.toString(), kg: _cleanNum(t.kg)));
-        _baseTerminalRestan
-            .add(RestanBlokEntry(blok: t.blok, jjg: t.jjg, kg: t.kg));
+          blok: t.blok,
+          jjg: t.jjg.toString(),
+          kg: _cleanNum(t.kg),
+          brndl: _cleanNum(t.brndlKg),
+        ));
+        _baseTerminalRestan.add(RestanBlokEntry(
+          blok: t.blok,
+          jjg: t.jjg,
+          kg: t.kg,
+          brndlKg: t.brndlKg,
+        ));
       }
+
+      // Rekonstruksi stok awal TPH sebelum potongan agar jika edit kirim PKS tetap presisi
+      final Map<String, RestanBlokEntry> rebuildBaseMap = {};
+      for (final b in r.blokRestanList) {
+        final key = _normBlok(b.blok);
+        rebuildBaseMap[key] = RestanBlokEntry(
+          blok: b.blok,
+          jjg: b.jjg,
+          kg: b.kg,
+          brndlKg: b.brndlKg,
+        );
+      }
+      for (final k in r.kirimList) {
+        final key = _normBlok(k.blok);
+        if (rebuildBaseMap.containsKey(key)) {
+          final old = rebuildBaseMap[key]!;
+          rebuildBaseMap[key] = RestanBlokEntry(
+            blok: old.blok,
+            jjg: old.jjg + k.jjg,
+            kg: old.kg + k.kg,
+            brndlKg: old.brndlKg + k.brndlKg,
+          );
+        } else {
+          rebuildBaseMap[key] = RestanBlokEntry(
+            blok: k.blok,
+            jjg: k.jjg,
+            kg: k.kg,
+            brndlKg: k.brndlKg,
+          );
+        }
+      }
+      _baseBlokRestan = rebuildBaseMap.values.toList();
     });
   }
 
   String _normBlok(String s) =>
       s.replaceAll('.', '').replaceAll(' ', '').toUpperCase().trim();
 
+  String? get _activeEditId => widget.existing?.id ??
+      ((widget.continueFrom != null &&
+              DateTime(
+                    widget.continueFrom!.tanggal.year,
+                    widget.continueFrom!.tanggal.month,
+                    widget.continueFrom!.tanggal.day,
+                  ) ==
+                  DateTime(_tanggal.year, _tanggal.month, _tanggal.day) &&
+              widget.continueFrom!.koperasi == _selectedKoperasi &&
+              widget.continueFrom!.kategoriId == _selectedKategori?.id)
+          ? widget.continueFrom!.id
+          : null);
+
   Future<void> _initAutoRestan() async {
     final allLaps = await StorageService.getLaporanList();
     final targetDate = DateTime(_tanggal.year, _tanggal.month, _tanggal.day);
+    final activeId = _activeEditId;
 
-    // 1. Cari Restan terakhir SEBELUM tanggal yang dipilih (estafet nyambung terus per tanggal)
+    // 1. Cari Restan terakhir SEBELUM tanggal yang dipilih
     RealisasiLaporan? prevRestan;
     for (final lap in allLaps) {
       if (lap.koperasi != _selectedKoperasi) continue;
-      if (lap.id == widget.existing?.id) continue;
+      if (lap.id == activeId) continue;
       final isRestan = lap.jenisTemplate == JenisTemplate.restanPanen ||
           lap.jenisTemplate == JenisTemplate.lhpRestanGabungan;
       if (!isRestan) continue;
@@ -296,10 +374,18 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
         if (blokMap.containsKey(key)) {
           final old = blokMap[key]!;
           blokMap[key] = RestanBlokEntry(
-              blok: old.blok, jjg: old.jjg + b.jjg, kg: old.kg + kgVal);
+            blok: old.blok,
+            jjg: old.jjg + b.jjg,
+            kg: old.kg + kgVal,
+            brndlKg: old.brndlKg + b.brndlKg,
+          );
         } else {
-          blokMap[key] =
-              RestanBlokEntry(blok: b.blok.trim(), jjg: b.jjg, kg: kgVal);
+          blokMap[key] = RestanBlokEntry(
+            blok: b.blok.trim(),
+            jjg: b.jjg,
+            kg: kgVal,
+            brndlKg: b.brndlKg,
+          );
         }
       }
 
@@ -310,10 +396,18 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
         if (termMap.containsKey(key)) {
           final old = termMap[key]!;
           termMap[key] = RestanBlokEntry(
-              blok: old.blok, jjg: old.jjg + t.jjg, kg: old.kg + kgVal);
+            blok: old.blok,
+            jjg: old.jjg + t.jjg,
+            kg: old.kg + kgVal,
+            brndlKg: old.brndlKg + t.brndlKg,
+          );
         } else {
-          termMap[key] =
-              RestanBlokEntry(blok: t.blok.trim(), jjg: t.jjg, kg: kgVal);
+          termMap[key] = RestanBlokEntry(
+            blok: t.blok.trim(),
+            jjg: t.jjg,
+            kg: kgVal,
+            brndlKg: t.brndlKg,
+          );
         }
       }
     }
@@ -329,28 +423,45 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
         final bjr = StorageService.getBjrForBlok(_blokMasterList, b.kodeBlok);
         final int bJjg = b.totalJjg.toInt();
         final double bKg = double.parse((bJjg * bjr).toStringAsFixed(0));
+        final double bBrndl = b.totalBrndl;
 
         panenJjg += bJjg;
         panenKg += bKg;
-        brondol += b.totalBrndl;
+        brondol += bBrndl;
 
         if (panenPerBlokMap.containsKey(key)) {
           final old = panenPerBlokMap[key]!;
           panenPerBlokMap[key] = RestanBlokEntry(
-              blok: old.blok, jjg: old.jjg + bJjg, kg: old.kg + bKg);
+            blok: old.blok,
+            jjg: old.jjg + bJjg,
+            kg: old.kg + bKg,
+            brndlKg: old.brndlKg + bBrndl,
+          );
         } else {
-          panenPerBlokMap[key] =
-              RestanBlokEntry(blok: b.kodeBlok.trim(), jjg: bJjg, kg: bKg);
+          panenPerBlokMap[key] = RestanBlokEntry(
+            blok: b.kodeBlok.trim(),
+            jjg: bJjg,
+            kg: bKg,
+            brndlKg: bBrndl,
+          );
         }
 
-        // Panen HI otomatis menambah stok Blok Restan (TPH)
+        // Panen HI (termasuk brondolan per blok) otomatis menambah stok Blok Restan (TPH)
         if (blokMap.containsKey(key)) {
           final old = blokMap[key]!;
           blokMap[key] = RestanBlokEntry(
-              blok: old.blok, jjg: old.jjg + bJjg, kg: old.kg + bKg);
+            blok: old.blok,
+            jjg: old.jjg + bJjg,
+            kg: old.kg + bKg,
+            brndlKg: old.brndlKg + bBrndl,
+          );
         } else {
-          blokMap[key] =
-              RestanBlokEntry(blok: b.kodeBlok.trim(), jjg: bJjg, kg: bKg);
+          blokMap[key] = RestanBlokEntry(
+            blok: b.kodeBlok.trim(),
+            jjg: bJjg,
+            kg: bKg,
+            brndlKg: bBrndl,
+          );
         }
       }
     }
@@ -366,17 +477,31 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
 
       _baseBlokRestan = blokMap.values.toList();
       _baseTerminalRestan = termMap.values.toList();
-      _kirimForms.clear();
-      _terminalRestanForms.clear();
-      for (final t in _baseTerminalRestan) {
-        _terminalRestanForms.add(_RestanRowForm(
-          blok: t.blok,
-          jjg: t.jjg.toString(),
-          kg: t.kg.round().toString(),
-        ));
+
+      // Pertahankan _kirimForms jika sudah ada inputan di tanggal yang sama
+      if (_terminalRestanForms.isEmpty) {
+        for (final t in _baseTerminalRestan) {
+          _terminalRestanForms.add(_RestanRowForm(
+            blok: t.blok,
+            jjg: t.jjg.toString(),
+            kg: t.kg.round().toString(),
+            brndl: _cleanNum(t.brndlKg),
+          ));
+        }
       }
       _recalculateBlokRestanAfterShipment();
     });
+  }
+
+  double _getBrndlPanenForBlok(String blok) {
+    final key = _normBlok(blok);
+    for (final p in _panenBlokSummary) {
+      if (_normBlok(p.blok) == key) return p.brndlKg;
+    }
+    for (final b in _baseBlokRestan) {
+      if (_normBlok(b.blok) == key) return b.brndlKg;
+    }
+    return 0;
   }
 
   void _recalculateBlokRestanAfterShipment() {
@@ -389,6 +514,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
 
     // 2. Kenaikan janjang baru di Terminal (otomatis potong TPH)
     final Map<String, int> naikKeTerminal = {};
+    final Map<String, double> brndlNaikTerminal = {};
     for (final t in _terminalRestanForms) {
       final key = _normBlok(t.blok);
       final currTerm = int.tryParse(t.jjgCtrl.text.trim()) ?? 0;
@@ -397,15 +523,26 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
         naikKeTerminal[key] =
             (naikKeTerminal[key] ?? 0) + (currTerm - baseTerm);
       }
+      final tBrndl =
+          double.tryParse(t.brndlCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+      if (tBrndl > 0) {
+        brndlNaikTerminal[key] = (brndlNaikTerminal[key] ?? 0) + tBrndl;
+      }
     }
 
-    // 3. Rekap Kirim PKS HI per blok
+    // 3. Rekap Kirim PKS HI per blok (jjg & brondolan)
     final Map<String, int> kirimPerBlok = {};
+    final Map<String, double> kirimBrndlPerBlok = {};
     for (final k in _kirimForms) {
       final key = _normBlok(k.blok);
       final jKirim = int.tryParse(k.jjgCtrl.text.trim()) ?? 0;
+      final bKirim =
+          double.tryParse(k.brndlCtrl.text.trim().replaceAll(',', '.')) ?? 0;
       if (jKirim > 0) {
         kirimPerBlok[key] = (kirimPerBlok[key] ?? 0) + jKirim;
+      }
+      if (bKirim > 0) {
+        kirimBrndlPerBlok[key] = (kirimBrndlPerBlok[key] ?? 0) + bKirim;
       }
     }
 
@@ -436,15 +573,22 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
       final potongKirim = kirimPerBlok[key] ?? 0;
       final sisaJjg = base.jjg - potongTerm - potongKirim;
 
-      if (sisaJjg > 0) {
+      final potongBrndl =
+          (brndlNaikTerminal[key] ?? 0) + (kirimBrndlPerBlok[key] ?? 0);
+      final sisaBrndl =
+          (base.brndlKg - potongBrndl) < 0 ? 0.0 : (base.brndlKg - potongBrndl);
+
+      if (sisaJjg > 0 || sisaBrndl > 0) {
+        final safeJjg = sisaJjg < 0 ? 0 : sisaJjg;
         final bjr = StorageService.getBjrForBlok(_blokMasterList, base.blok);
         final sisaKg = (base.jjg > 0 && base.kg > 0)
-            ? (base.kg * (sisaJjg / base.jjg))
-            : (sisaJjg * bjr);
+            ? (base.kg * (safeJjg / base.jjg))
+            : (safeJjg * bjr);
         _blokRestanForms.add(_RestanRowForm(
           blok: base.blok,
-          jjg: sisaJjg.toString(),
+          jjg: safeJjg.toString(),
           kg: sisaKg.round().toString(),
+          brndl: _cleanNum(sisaBrndl),
         ));
       }
     }
@@ -503,8 +647,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
           tpl == JenisTemplate.lhpRestanGabungan;
 
       final laporan = RealisasiLaporan(
-        id: widget.existing?.id ??
-            DateTime.now().millisecondsSinceEpoch.toString(),
+        id: _activeEditId ?? DateTime.now().millisecondsSinceEpoch.toString(),
         tanggal: _tanggal,
         koperasi: _selectedKoperasi,
         mandor: _selectedMandor,
@@ -521,7 +664,9 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
             : <BlokLhpItem>[],
         restanData: isRestanType ? _buildCurrentRestanData() : null,
         catatan: _catatanCtrl.text.trim(),
-        isLockedByHost: widget.existing?.isLockedByHost ?? false,
+        isLockedByHost: widget.existing?.isLockedByHost ??
+            widget.continueFrom?.isLockedByHost ??
+            false,
       );
       await StorageService.saveLaporan(laporan);
       if (mounted) Navigator.pop(context, true);
@@ -535,7 +680,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
       }
     }
   }
-    @override
+   @override
   Widget build(BuildContext context) {
     if (_kategoriList.isEmpty) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -582,7 +727,13 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
                       lastDate: DateTime(2030),
                     );
                     if (picked != null) {
-                      setState(() => _tanggal = picked);
+                      setState(() {
+                        _tanggal = picked;
+                        if (isRestanType) {
+                          _kirimForms.clear();
+                          _terminalRestanForms.clear();
+                        }
+                      });
                       if (isRestanType) {
                         await _initAutoRestan();
                       }
@@ -612,7 +763,13 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
                       .toList(),
                   onChanged: (v) async {
                     if (v == null) return;
-                    setState(() => _selectedKoperasi = v);
+                    setState(() {
+                      _selectedKoperasi = v;
+                      if (isRestanType) {
+                        _kirimForms.clear();
+                        _terminalRestanForms.clear();
+                      }
+                    });
                     if (_selectedKategori != null) {
                       if (isRestanType) {
                         await _initAutoRestan();
@@ -776,7 +933,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Rekap Blok: ${blokCalc.totalJjg} Jjg (~$estKgBlok kg) • HK: ${blokCalc.totalHk} • Ha: ${WaFormatterService.fmtNum(blokCalc.totalHa)}',
+                    'Rekap Blok: ${blokCalc.totalJjg} Jjg (~$estKgBlok kg) • Brdl: ${WaFormatterService.fmtNum(blokCalc.totalBrndl)} kg • HK: ${blokCalc.totalHk} • Ha: ${WaFormatterService.fmtNum(blokCalc.totalHa)}',
                     style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -953,7 +1110,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
                       border: Border.all(color: const Color(0xFFEAB308)),
                     ),
                     child: Text(
-                      'Rincian Panen HI: ${_panenBlokSummary.map((e) => '${e.blok} (${e.jjg} jjg / ${e.kg.round()} kg)').join(', ')}',
+                      'Rincian Panen HI: ${_panenBlokSummary.map((e) => '${e.blok} (${e.jjg} jjg / ${e.kg.round()} kg / Brdl ${_cleanNum(e.brndlKg)} kg)').join(', ')}',
                       style: const TextStyle(
                           fontSize: 11, fontWeight: FontWeight.w600),
                     ),
@@ -1033,7 +1190,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
                     border: Border.all(color: const Color(0xFF16A34A)),
                   ),
                   child: Text(
-                    'Kirim HI: ${calc.totalKirimJjg} jjg (${WaFormatterService.fmtNum(calc.totalKirimKg)} kg)\n'
+                    'Kirim HI: ${calc.totalKirimJjg} jjg (${WaFormatterService.fmtNum(calc.totalKirimKg)} kg) | Brdl: ${WaFormatterService.fmtNum(calc.totalKirimBrndlKg)} kg\n'
                     'Restan Blok: ${calc.totalBlokRestanJjg} jjg (${WaFormatterService.fmtNum(calc.totalBlokRestanKg)} kg) | Terminal: ${calc.totalTerminalJjg} jjg (${WaFormatterService.fmtNum(calc.totalTerminalKg)} kg)\n'
                     'TOTAL RESTAN HI: ${calc.restanHiJjg} jjg (${WaFormatterService.fmtNum(calc.restanHiKg)} kg)',
                     style: const TextStyle(
@@ -1053,13 +1210,21 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
           blokNames: blokNames,
           onAdd: () {
             final defBlok = blokNames.isNotEmpty ? blokNames.first : 'E.10';
-            setState(() =>
-                _kirimForms.add(_RestanRowForm(blok: defBlok, jjg: '0', kg: '0')));
+            final defBrndl = _getBrndlPanenForBlok(defBlok);
+            setState(() => _kirimForms.add(_RestanRowForm(
+                  blok: defBlok,
+                  jjg: '0',
+                  kg: '0',
+                  brndl: _cleanNum(defBrndl),
+                )));
           },
-          onChangedRow: (row) {
+          onChangedRow: (row, {bool blokChanged = false}) {
             final j = int.tryParse(row.jjgCtrl.text.trim()) ?? 0;
             final bjr = StorageService.getBjrForBlok(_blokMasterList, row.blok);
             row.kgCtrl.text = (j * bjr).round().toString();
+            if (blokChanged) {
+              row.brndlCtrl.text = _cleanNum(_getBrndlPanenForBlok(row.blok));
+            }
             setState(() => _recalculateBlokRestanAfterShipment());
           },
           onRemoveRow: (idx) {
@@ -1075,13 +1240,21 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
           blokNames: blokNames,
           onAdd: () {
             final defBlok = blokNames.isNotEmpty ? blokNames.first : 'E.10';
-            setState(() => _blokRestanForms
-                .add(_RestanRowForm(blok: defBlok, jjg: '0', kg: '0')));
+            final defBrndl = _getBrndlPanenForBlok(defBlok);
+            setState(() => _blokRestanForms.add(_RestanRowForm(
+                  blok: defBlok,
+                  jjg: '0',
+                  kg: '0',
+                  brndl: _cleanNum(defBrndl),
+                )));
           },
-          onChangedRow: (row) {
+          onChangedRow: (row, {bool blokChanged = false}) {
             final j = int.tryParse(row.jjgCtrl.text.trim()) ?? 0;
             final bjr = StorageService.getBjrForBlok(_blokMasterList, row.blok);
             row.kgCtrl.text = (j * bjr).round().toString();
+            if (blokChanged) {
+              row.brndlCtrl.text = _cleanNum(_getBrndlPanenForBlok(row.blok));
+            }
             setState(() {});
           },
           onRemoveRow: (idx) => setState(() => _blokRestanForms.removeAt(idx)),
@@ -1092,10 +1265,14 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
           blokNames: blokNames,
           onAdd: () {
             final defBlok = blokNames.isNotEmpty ? blokNames.first : 'E.10';
-            setState(() => _terminalRestanForms
-                .add(_RestanRowForm(blok: defBlok, jjg: '0', kg: '0')));
+            setState(() => _terminalRestanForms.add(_RestanRowForm(
+                  blok: defBlok,
+                  jjg: '0',
+                  kg: '0',
+                  brndl: '0',
+                )));
           },
-          onChangedRow: (row) {
+          onChangedRow: (row, {bool blokChanged = false}) {
             final j = int.tryParse(row.jjgCtrl.text.trim()) ?? 0;
             final bjr = StorageService.getBjrForBlok(_blokMasterList, row.blok);
             row.kgCtrl.text = (j * bjr).round().toString();
@@ -1117,7 +1294,7 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
     required List<_RestanRowForm> rows,
     required List<String> blokNames,
     required VoidCallback onAdd,
-    required Function(_RestanRowForm) onChangedRow,
+    required Function(_RestanRowForm, {bool blokChanged}) onChangedRow,
     required Function(int) onRemoveRow,
   }) {
     return Card(
@@ -1148,22 +1325,22 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
                           labelText: 'Blok',
                           border: OutlineInputBorder(),
                           contentPadding:
-                              EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                              EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                         ),
                         items: blokNames
                             .map((e) => DropdownMenuItem(
                                 value: e,
                                 child: Text(e,
-                                    style: const TextStyle(fontSize: 12))))
+                                    style: const TextStyle(fontSize: 11.5))))
                             .toList(),
                         onChanged: (v) {
                           if (v == null) return;
                           r.blok = v;
-                          onChangedRow(r);
+                          onChangedRow(r, blokChanged: true);
                         },
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     Expanded(
                       flex: 2,
                       child: TextFormField(
@@ -1174,11 +1351,11 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
                           labelText: 'Jjg',
                           border: OutlineInputBorder(),
                           contentPadding:
-                              EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                              EdgeInsets.symmetric(horizontal: 5, vertical: 8),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     Expanded(
                       flex: 2,
                       child: TextFormField(
@@ -1190,14 +1367,33 @@ class _InputRealisasiScreenState extends State<InputRealisasiScreen> {
                           labelText: 'Est Kg',
                           border: OutlineInputBorder(),
                           contentPadding:
-                              EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                              EdgeInsets.symmetric(horizontal: 5, vertical: 8),
                         ),
                       ),
                     ),
-                    IconButton(
-                      icon:
-                          const Icon(Icons.delete, color: Colors.red, size: 20),
-                      onPressed: () => onRemoveRow(i),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      flex: 2,
+                      child: TextFormField(
+                        controller: r.brndlCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        onChanged: (_) =>
+                            setState(() => _recalculateBlokRestanAfterShipment()),
+                        decoration: const InputDecoration(
+                          labelText: 'Brdl Kg',
+                          border: OutlineInputBorder(),
+                          contentPadding:
+                              EdgeInsets.symmetric(horizontal: 5, vertical: 8),
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => onRemoveRow(i),
+                      child: const Padding(
+                        padding: EdgeInsets.only(left: 4),
+                        child: Icon(Icons.delete, color: Colors.red, size: 19),
+                      ),
                     ),
                   ],
                 ),
@@ -1626,19 +1822,23 @@ class _RestanRowForm {
   String blok;
   final TextEditingController jjgCtrl;
   final TextEditingController kgCtrl;
+  final TextEditingController brndlCtrl;
 
   _RestanRowForm({
     required this.blok,
     String jjg = '0',
     String kg = '0',
+    String brndl = '0',
   })  : jjgCtrl = TextEditingController(text: jjg),
-        kgCtrl = TextEditingController(text: kg);
+        kgCtrl = TextEditingController(text: kg),
+        brndlCtrl = TextEditingController(text: brndl);
 
   RestanBlokEntry toEntry() {
     return RestanBlokEntry(
       blok: blok,
       jjg: int.tryParse(jjgCtrl.text.trim()) ?? 0,
       kg: double.tryParse(kgCtrl.text.trim().replaceAll(',', '.')) ?? 0,
+      brndlKg: double.tryParse(brndlCtrl.text.trim().replaceAll(',', '.')) ?? 0,
     );
   }
 }
