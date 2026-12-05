@@ -9,6 +9,7 @@ import '../services/wa_formatter_service.dart';
 import '../widgets/poster_generator_sheet.dart';
 import '../widgets/sync_laporan_dialog.dart';
 import 'input_realisasi_screen.dart';
+import 'rapor_panen_screen.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -77,8 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
   }
-
-  Future<void> _toggleHostModeDialog() async {
+    Future<void> _toggleHostModeDialog() async {
     if (_isHost) {
       final action = await showDialog<String>(
         context: context,
@@ -257,7 +257,7 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus Laporan?'),
         content: Text(
-            'Hapus laporan ${lap.namaAktivitas} tanggal${DateFormat('dd/MM/yyyy').format(lap.tanggal)}?'),
+            'Hapus laporan ${lap.namaAktivitas} tanggal ${DateFormat('dd/MM/yyyy').format(lap.tanggal)}?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -307,6 +307,14 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(
         builder: (_) => InputRealisasiScreen(continueFrom: lap),
       ),
+    );
+    _loadData();
+  }
+
+  Future<void> _bukaRaporPanen() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const RaporPanenScreen()),
     );
     _loadData();
   }
@@ -361,6 +369,12 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Rapor Pemanen, Peringkat & Excel',
+            icon: const Icon(Icons.emoji_events_rounded,
+                color: Color(0xFFFACC15)),
+            onPressed: _bukaRaporPanen,
+          ),
+          IconButton(
             tooltip: 'Sinkronisasi Real-Time Internet',
             icon: _isSyncing
                 ? const SizedBox(
@@ -383,7 +397,9 @@ class _HomeScreenState extends State<HomeScreen> {
           PopupMenuButton<String>(
             tooltip: 'Menu Lainnya',
             onSelected: (val) async {
-              if (val == 'excel') {
+              if (val == 'rapor_panen') {
+                await _bukaRaporPanen();
+              } else if (val == 'excel') {
                 if (_laporanList.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -422,6 +438,17 @@ class _HomeScreenState extends State<HomeScreen> {
               }
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'rapor_panen',
+                child: Row(
+                  children: [
+                    Icon(Icons.emoji_events_rounded,
+                        color: Color(0xFFB45309), size: 20),
+                    SizedBox(width: 8),
+                    Text('Rapor Pemanen & Excel'),
+                  ],
+                ),
+              ),
               PopupMenuItem(
                 value: 'settings',
                 child: Row(
@@ -533,8 +560,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  Widget _chipFilter(String label) {
+    Widget _chipFilter(String label) {
     final active = _filterKategori == label;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
