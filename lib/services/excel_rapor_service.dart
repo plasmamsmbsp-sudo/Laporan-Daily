@@ -26,9 +26,9 @@ class PemanenStatItem {
     required this.blokSet,
   });
 
-  double get avgJjgPerHk => totalHk > 0 ? totalJjg / totalHk : 0;
-  double get avgKgPerHk => totalHk > 0 ? totalKg / totalHk : 0;
-  double get avgHaPerHk => totalHk > 0 ? totalHa / totalHk : 0;
+  double get avgJjgPerHk => totalHk > 0 ? totalJjg / totalHk : 0.0;
+  double get avgKgPerHk => totalHk > 0 ? totalKg / totalHk : 0.0;
+  double get avgHaPerHk => totalHk > 0 ? totalHa / totalHk : 0.0;
 }
 
 class BlokStatItem {
@@ -52,13 +52,39 @@ class BlokStatItem {
     required this.pemanenSet,
   });
 
-  double get jjgPerHa => totalHa > 0 ? totalJjg / totalHa : 0;
+  double get jjgPerHa => totalHa > 0 ? totalJjg / totalHa : 0.0;
+}
+
+class RaporDetailRow {
+  final String tanggal;
+  final String koperasi;
+  final String mandor;
+  final String blok;
+  final double bjr;
+  final String pemanen;
+  final int jjg;
+  final double kg;
+  final double ha;
+  final double brndl;
+
+  RaporDetailRow({
+    required this.tanggal,
+    required this.koperasi,
+    required this.mandor,
+    required this.blok,
+    required this.bjr,
+    required this.pemanen,
+    required this.jjg,
+    required this.kg,
+    required this.ha,
+    required this.brndl,
+  });
 }
 
 class RaporAggregationResult {
   final List<PemanenStatItem> pemanenRanking;
   final List<BlokStatItem> blokRekap;
-  final List> rawRows;
+  final List<RaporDetailRow> rawRows;
   final int grandJjg;
   final double grandKg;
   final double grandHa;
@@ -87,12 +113,12 @@ class ExcelRaporService {
   }) {
     final Map<String, _TempPem> pemMap = {};
     final Map<String, _TempBlok> blokMap = {};
-    final List> rawRows = [];
+    final List<RaporDetailRow> rawRows = [];
 
     int grandJjg = 0;
-    double grandKg = 0;
-    double grandHa = 0;
-    double grandBrndl = 0;
+    double grandKg = 0.0;
+    double grandHa = 0.0;
+    double grandBrndl = 0.0;
     int grandHk = 0;
 
     final sortedLaps = List<RealisasiLaporan>.from(laporanList)
@@ -111,7 +137,7 @@ class ExcelRaporService {
           if (namaClean.isEmpty) continue;
           if (p.jjg == 0 && p.ha == 0 && p.brndl == 0) continue;
 
-          final estKg = double.parse((p.jjg * bjr).toStringAsFixed(1));
+          final double estKg = double.parse((p.jjg * bjr).toStringAsFixed(1));
           const int hk = 1;
 
           grandJjg += p.jjg;
@@ -139,18 +165,18 @@ class ExcelRaporService {
           blokMap[bKey]!.totalHk += hk;
           blokMap[bKey]!.pemanenSet.add(namaClean);
 
-          rawRows.add({
-            'tanggal': tglStr,
-            'koperasi': lap.koperasi,
-            'mandor': lap.mandor,
-            'blok': b.kodeBlok.trim(),
-            'bjr': bjr,
-            'pemanen': namaClean,
-            'jjg': p.jjg,
-            'kg': estKg,
-            'ha': p.ha,
-            'brndl': p.brndl,
-          });
+          rawRows.add(RaporDetailRow(
+            tanggal: tglStr,
+            koperasi: lap.koperasi,
+            mandor: lap.mandor,
+            blok: b.kodeBlok.trim(),
+            bjr: bjr,
+            pemanen: namaClean,
+            jjg: p.jjg,
+            kg: estKg,
+            ha: p.ha,
+            brndl: p.brndl,
+          ));
         }
       }
     }
@@ -281,12 +307,13 @@ class ExcelRaporService {
       rightBorder: thinBorder,
     );
 
-    CellStyle dataStyle(
-        {bool alt = false,
-        HorizontalAlign align = HorizontalAlign.Center,
-        bool bold = false,
-        ExcelColor? bg,
-        ExcelColor? fg}) {
+    CellStyle dataStyle({
+      bool alt = false,
+      HorizontalAlign align = HorizontalAlign.Center,
+      bool bold = false,
+      ExcelColor? bg,
+      ExcelColor? fg,
+    }) {
       return CellStyle(
         backgroundColorHex: bg ?? (alt ? cZebra : cWhite),
         fontColorHex: fg ?? cDarkText,
@@ -337,7 +364,8 @@ class ExcelRaporService {
       'BRONDOLAN (KG)',
       'RATA2 JJG / HK'
     ];
-    final avgJjgHk = agg.grandHk > 0 ? (agg.grandJjg / agg.grandHk) : 0.0;
+    final double avgJjgHk =
+        agg.grandHk > 0 ? (agg.grandJjg / agg.grandHk) : 0.0;
     final kpiVals = [
       '${NumberFormat('#,##0', 'id_ID').format(agg.grandJjg)} Jjg',
       '${NumberFormat('#,##0', 'id_ID').format(agg.grandKg.round())} Kg',
@@ -346,8 +374,8 @@ class ExcelRaporService {
       '${avgJjgHk.toStringAsFixed(1)} Jjg/HK',
     ];
     for (int i = 0; i < kpiHeaders.length; i++) {
-      final cStart = i * 2;
-      final cEnd = cStart + 1;
+      final int cStart = i * 2;
+      final int cEnd = cStart + 1;
       s1.merge(CellIndex.indexByColumnRow(columnIndex: cStart, rowIndex: 3),
           CellIndex.indexByColumnRow(columnIndex: cEnd, rowIndex: 3));
       s1.cell(CellIndex.indexByColumnRow(columnIndex: cStart, rowIndex: 3))
@@ -383,11 +411,11 @@ class ExcelRaporService {
     s1.setRowHeight(6, 24);
 
     for (int i = 0; i < agg.pemanenRanking.length; i++) {
-      final rIdx = 7 + i;
-      final rowNum = rIdx + 1;
+      final int rIdx = 7 + i;
+      final int rowNum = rIdx + 1;
       final item = agg.pemanenRanking[i];
-      final alt = i % 2 == 1;
-      final isTop3 = i < 3;
+      final bool alt = i % 2 == 1;
+      final bool isTop3 = i < 3;
       final rankLabel = i == 0
           ? '#1 GOLD'
           : i == 1
@@ -448,8 +476,8 @@ class ExcelRaporService {
       s1.setRowHeight(rIdx, 21);
     }
 
-    final totIdx1 = 7 + agg.pemanenRanking.length;
-    final lastRow1 = totIdx1;
+    final int totIdx1 = 7 + agg.pemanenRanking.length;
+    final int lastRow1 = totIdx1;
     s1.merge(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: totIdx1),
         CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: totIdx1));
     s1.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: totIdx1))
@@ -505,7 +533,7 @@ class ExcelRaporService {
     for (int c = 0; c < colWidths1.length; c++) {
       s1.setColumnWidth(c, colWidths1[c]);
     }
-          // SHEET 2: REKAP PER BLOK
+       // SHEET 2: REKAP PER BLOK
     s2.merge(CellIndex.indexByString('A1'), CellIndex.indexByString('I1'));
     s2.cell(CellIndex.indexByString('A1'))
       ..value = TextCellValue('REKAP PRODUKSI PANEN PER BLOK')
@@ -537,10 +565,10 @@ class ExcelRaporService {
     s2.setRowHeight(3, 24);
 
     for (int i = 0; i < agg.blokRekap.length; i++) {
-      final rIdx = 4 + i;
-      final rowNum = rIdx + 1;
+      final int rIdx = 4 + i;
+      final int rowNum = rIdx + 1;
       final b = agg.blokRekap[i];
-      final alt = i % 2 == 1;
+      final bool alt = i % 2 == 1;
 
       s2.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: rIdx))
         ..value = IntCellValue(i + 1)
@@ -575,8 +603,8 @@ class ExcelRaporService {
       s2.setRowHeight(rIdx, 21);
     }
 
-    final totIdx2 = 4 + agg.blokRekap.length;
-    final lastRow2 = totIdx2;
+    final int totIdx2 = 4 + agg.blokRekap.length;
+    final int lastRow2 = totIdx2;
     s2.merge(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: totIdx2),
         CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: totIdx2));
     s2.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: totIdx2))
@@ -646,39 +674,39 @@ class ExcelRaporService {
     s3.setRowHeight(2, 24);
 
     for (int i = 0; i < agg.rawRows.length; i++) {
-      final rIdx = 3 + i;
+      final int rIdx = 3 + i;
       final row = agg.rawRows[i];
-      final alt = i % 2 == 1;
+      final bool alt = i % 2 == 1;
 
       s3.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: rIdx))
-        ..value = TextCellValue(row['tanggal'])
+        ..value = TextCellValue(row.tanggal)
         ..cellStyle = dataStyle(alt: alt);
       s3.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: rIdx))
-        ..value = TextCellValue(row['koperasi'])
+        ..value = TextCellValue(row.koperasi)
         ..cellStyle = dataStyle(alt: alt);
       s3.cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: rIdx))
-        ..value = TextCellValue(row['mandor'])
+        ..value = TextCellValue(row.mandor)
         ..cellStyle = dataStyle(alt: alt, align: HorizontalAlign.Left);
       s3.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: rIdx))
-        ..value = TextCellValue(row['blok'])
+        ..value = TextCellValue(row.blok)
         ..cellStyle = dataStyle(alt: alt, bold: true);
       s3.cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: rIdx))
-        ..value = DoubleCellValue(row['bjr'])
+        ..value = DoubleCellValue(row.bjr)
         ..cellStyle = dataStyle(alt: alt, align: HorizontalAlign.Right);
       s3.cell(CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: rIdx))
-        ..value = TextCellValue(row['pemanen'])
+        ..value = TextCellValue(row.pemanen)
         ..cellStyle = dataStyle(alt: alt, align: HorizontalAlign.Left);
       s3.cell(CellIndex.indexByColumnRow(columnIndex: 6, rowIndex: rIdx))
-        ..value = IntCellValue(row['jjg'])
+        ..value = IntCellValue(row.jjg)
         ..cellStyle = dataStyle(alt: alt, align: HorizontalAlign.Right);
       s3.cell(CellIndex.indexByColumnRow(columnIndex: 7, rowIndex: rIdx))
-        ..value = DoubleCellValue(row['kg'])
+        ..value = DoubleCellValue(row.kg)
         ..cellStyle = dataStyle(alt: alt, align: HorizontalAlign.Right);
       s3.cell(CellIndex.indexByColumnRow(columnIndex: 8, rowIndex: rIdx))
-        ..value = DoubleCellValue(row['ha'])
+        ..value = DoubleCellValue(row.ha)
         ..cellStyle = dataStyle(alt: alt, align: HorizontalAlign.Right);
       s3.cell(CellIndex.indexByColumnRow(columnIndex: 9, rowIndex: rIdx))
-        ..value = DoubleCellValue(row['brndl'])
+        ..value = DoubleCellValue(row.brndl)
         ..cellStyle = dataStyle(alt: alt, align: HorizontalAlign.Right);
       s3.setRowHeight(rIdx, 20);
     }
@@ -704,9 +732,9 @@ class _TempPem {
   final String nama;
   final String koperasi;
   int totalJjg = 0;
-  double totalKg = 0;
-  double totalHa = 0;
-  double totalBrndl = 0;
+  double totalKg = 0.0;
+  double totalHa = 0.0;
+  double totalBrndl = 0.0;
   int totalHk = 0;
   final Set<String> blokSet = {};
   _TempPem({required this.nama, required this.koperasi});
@@ -716,9 +744,9 @@ class _TempBlok {
   final String kodeBlok;
   final double bjr;
   int totalJjg = 0;
-  double totalKg = 0;
-  double totalHa = 0;
-  double totalBrndl = 0;
+  double totalKg = 0.0;
+  double totalHa = 0.0;
+  double totalBrndl = 0.0;
   int totalHk = 0;
   final Set<String> pemanenSet = {};
   _TempBlok({required this.kodeBlok, required this.bjr});
