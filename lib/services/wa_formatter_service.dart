@@ -37,6 +37,9 @@ class WaFormatterService {
     sb.writeln('*LAPORAN HARIAN PANEN (LHP)*');
     sb.writeln('Tgl : $tgl');
     sb.writeln('Unit: ${data.koperasi}');
+    if (data.mandor.isNotEmpty) {
+      sb.writeln('Mandor: ${data.mandor}');
+    }
 
     int grandJjg = 0;
     double grandHa = 0;
@@ -92,7 +95,7 @@ class WaFormatterService {
         'Restan kmrn : ${r.restanKmrnJjg} jjg (${fmtNum(r.restanKmrnKg)} kg)');
     sb.writeln('Panen Hi : ${r.panenHiJjg} jjg (${fmtNum(r.panenHiKg)} kg)');
     sb.writeln(
-        'Kirim Hi : ${r.totalKirimJjg} jjg (${fmtNum(r.totalKirimKg)} kg)');
+        'Kirim Hi : ${r.totalKirimJjg} jjg (${fmtNum(r.totalKirimKg)} kg)${r.totalKirimBrndlKg > 0 ? ' | Brdl ${fmtNum(r.totalKirimBrndlKg)} kg' : ''}');
     sb.writeln('Restan Hi : ${r.restanHiJjg} jjg (${fmtNum(r.restanHiKg)} kg)');
     sb.writeln('Brondol : ${fmtNum(r.brondolKg)} kg');
 
@@ -100,8 +103,10 @@ class WaFormatterService {
       sb.writeln('');
       sb.writeln('√ Kirim Hi');
       for (final k in r.kirimList) {
+        final brdlInfo =
+            k.brndlKg > 0 ? ' | Brdl ${fmtNum(k.brndlKg)} kg' : '';
         sb.writeln(
-            '${k.blok.padRight(9)}= ${k.jjg} jjg (${fmtNum(k.kg)} kg)');
+            '${k.blok.padRight(9)}= ${k.jjg} jjg (${fmtNum(k.kg)} kg)$brdlInfo');
       }
     }
 
@@ -111,16 +116,20 @@ class WaFormatterService {
       sb.writeln('- Nihil (0 jjg)');
     } else {
       for (final b in r.blokRestanList) {
+        final brdlInfo =
+            b.brndlKg > 0 ? ' | Brdl ${fmtNum(b.brndlKg)} kg' : '';
         sb.writeln(
-            '${b.blok.padRight(9)}= ${b.jjg} jjg (${fmtNum(b.kg)} kg)');
+            '${b.blok.padRight(9)}= ${b.jjg} jjg (${fmtNum(b.kg)} kg)$brdlInfo');
       }
     }
 
     sb.writeln('');
     sb.writeln('√ Restan terminal = ${r.totalTerminalJjg} jjg');
     for (final t in r.terminalRestanList) {
+      final brdlInfo =
+          t.brndlKg > 0 ? ' | Brdl ${fmtNum(t.brndlKg)} kg' : '';
       sb.writeln(
-          '${t.blok.padRight(9)}= ${t.jjg} jjg${t.kg > 0 ? ' (${fmtNum(t.kg)} kg)' : ''}');
+          '${t.blok.padRight(9)}= ${t.jjg} jjg${t.kg > 0 ? ' (${fmtNum(t.kg)} kg)' : ''}$brdlInfo');
     }
 
     if (data.catatan.isNotEmpty) {
@@ -129,7 +138,7 @@ class WaFormatterService {
     }
     return sb.toString().trim();
   }
-   // FORMAT 3: LHP & RESTAN GABUNGAN (RINCIAN JJG & KG PER BLOK + TOTAL)
+    // FORMAT 3: LHP & RESTAN GABUNGAN (RINCIAN JJG, KG & BRDL PER BLOK + TOTAL)
   static String _formatLhpRestanGabungan(RealisasiLaporan data) {
     final r = data.restanData ?? RestanData();
     final hari = DateFormat('EEEE', 'id_ID').format(data.tanggal);
@@ -154,7 +163,9 @@ class WaFormatterService {
       for (int i = 0; i < r.panenPerBlokList.length; i++) {
         final p = r.panenPerBlokList[i];
         final padBlok = '${i + 1}. ${p.blok}'.padRight(12);
-        sb.writeln('  $padBlok= ${p.jjg} jjg (${fmtNum(p.kg)} kg)');
+        final brdlInfo =
+            p.brndlKg > 0 ? ' | Brdl ${fmtNum(p.brndlKg)} kg' : '';
+        sb.writeln('  $padBlok= ${p.jjg} jjg (${fmtNum(p.kg)} kg)$brdlInfo');
       }
     }
     sb.writeln(
@@ -170,11 +181,16 @@ class WaFormatterService {
       for (int i = 0; i < r.kirimList.length; i++) {
         final k = r.kirimList[i];
         final padBlok = '${i + 1}. ${k.blok}'.padRight(12);
-        sb.writeln('  $padBlok= ${k.jjg} jjg (${fmtNum(k.kg)} kg)');
+        final brdlInfo =
+            k.brndlKg > 0 ? ' | Brdl ${fmtNum(k.brndlKg)} kg' : '';
+        sb.writeln('  $padBlok= ${k.jjg} jjg (${fmtNum(k.kg)} kg)$brdlInfo');
       }
     }
     sb.writeln(
         'Total Kirim HI : *${r.totalKirimJjg} jjg (${fmtNum(r.totalKirimKg)} kg)*');
+    if (r.totalKirimBrndlKg > 0) {
+      sb.writeln('Kirim Brdl HI  : *${fmtNum(r.totalKirimBrndlKg)} kg*');
+    }
     sb.writeln('------------------------------');
 
     // 3. RINCIAN RESTAN BLOK (TPH)
@@ -185,7 +201,9 @@ class WaFormatterService {
       for (int i = 0; i < r.blokRestanList.length; i++) {
         final b = r.blokRestanList[i];
         final padBlok = '${i + 1}. ${b.blok}'.padRight(12);
-        sb.writeln('  $padBlok= ${b.jjg} jjg (${fmtNum(b.kg)} kg)');
+        final brdlInfo =
+            b.brndlKg > 0 ? ' | Brdl ${fmtNum(b.brndlKg)} kg' : '';
+        sb.writeln('  $padBlok= ${b.jjg} jjg (${fmtNum(b.kg)} kg)$brdlInfo');
       }
     }
     sb.writeln(
@@ -200,7 +218,9 @@ class WaFormatterService {
       for (int i = 0; i < r.terminalRestanList.length; i++) {
         final t = r.terminalRestanList[i];
         final padBlok = '${i + 1}. ${t.blok}'.padRight(12);
-        sb.writeln('  $padBlok= ${t.jjg} jjg (${fmtNum(t.kg)} kg)');
+        final brdlInfo =
+            t.brndlKg > 0 ? ' | Brdl ${fmtNum(t.brndlKg)} kg' : '';
+        sb.writeln('  $padBlok= ${t.jjg} jjg (${fmtNum(t.kg)} kg)$brdlInfo');
       }
     }
     sb.writeln(
