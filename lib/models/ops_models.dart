@@ -380,3 +380,185 @@ class BlokMasterConfig {
         bjr: (map['bjr'] ?? 9.0).toDouble(),
       );
 }
+enum KategoriAbsensi {
+  supervisi,
+  tkPanen,
+  tkRawat,
+  tkLoading,
+}
+
+enum StatusKehadiran {
+  hadir,
+  sakit,
+  izin,
+  cuti,
+  mangkir,
+  training,
+  masukBaru,
+  keluar,
+}
+
+class KaryawanKemandoran {
+  String id;
+  String nama;
+  String kemandoran;
+  String koperasi;
+  KategoriAbsensi kategori;
+  String subRawat; // 'Semprot' atau 'Manual' (khusus TK Rawat)
+
+  KaryawanKemandoran({
+    required this.id,
+    required this.nama,
+    required this.kemandoran,
+    this.koperasi = 'KOP. BSP',
+    this.kategori = KategoriAbsensi.tkPanen,
+    this.subRawat = '',
+  });
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'nama': nama,
+        'kemandoran': kemandoran,
+        'koperasi': koperasi,
+        'kategori': kategori.index,
+        'subRawat': subRawat,
+      };
+
+  factory KaryawanKemandoran.fromMap(Map<String, dynamic> map) =>
+      KaryawanKemandoran(
+        id: map['id'] ?? '',
+        nama: map['nama'] ?? '',
+        kemandoran: map['kemandoran'] ?? '',
+        koperasi: map['koperasi'] ?? 'KOP. BSP',
+        kategori: KategoriAbsensi.values[
+            (map['kategori'] ?? 1).clamp(0, KategoriAbsensi.values.length - 1)],
+        subRawat: map['subRawat'] ?? '',
+      );
+}
+
+class ItemAbsensiKaryawan {
+  String karyawanId;
+  String nama;
+  StatusKehadiran status;
+  String keterangan;
+
+  ItemAbsensiKaryawan({
+    required this.karyawanId,
+    required this.nama,
+    this.status = StatusKehadiran.hadir,
+    this.keterangan = '',
+  });
+
+  Map<String, dynamic> toMap() => {
+        'karyawanId': karyawanId,
+        'nama': nama,
+        'status': status.index,
+        'keterangan': keterangan,
+      };
+
+  factory ItemAbsensiKaryawan.fromMap(Map<String, dynamic> map) =>
+      ItemAbsensiKaryawan(
+        karyawanId: map['karyawanId'] ?? '',
+        nama: map['nama'] ?? '',
+        status: StatusKehadiran.values[
+            (map['status'] ?? 0).clamp(0, StatusKehadiran.values.length - 1)],
+        keterangan: map['keterangan'] ?? '',
+      );
+}
+
+class LaporanAbsensiHarian {
+  String id;
+  DateTime tanggal;
+  String afdeling; // misal: Plasma BSP
+  String estate; // misal: PT.STN
+  String kemandoran;
+  KategoriAbsensi kategori;
+  String subRawat; // 'Semprot' / 'Manual' / 'Semprot & Manual'
+  List<ItemAbsensiKaryawan> anggotaList;
+  List<String> fotoPaths; // minimal 1, maksimal 4 foto (kamera/galeri)
+  String catatan;
+  String updatedBy;
+  String updatedAtIso;
+
+  LaporanAbsensiHarian({
+    required this.id,
+    required this.tanggal,
+    this.afdeling = 'Plasma BSP',
+    this.estate = 'PT.STN',
+    required this.kemandoran,
+    required this.kategori,
+    this.subRawat = '',
+    this.anggotaList = const [],
+    this.fotoPaths = const [],
+    this.catatan = '',
+    this.updatedBy = 'Mandor',
+    String? updatedAtIso,
+  }) : updatedAtIso = updatedAtIso ?? DateTime.now().toIso8601String();
+
+  int get tersediaHk => anggotaList
+      .where((a) => a.status != StatusKehadiran.keluar)
+      .length;
+
+  int get hadirHk => anggotaList
+      .where((a) =>
+          a.status == StatusKehadiran.hadir ||
+          a.status == StatusKehadiran.training ||
+          a.status == StatusKehadiran.masukBaru)
+      .length;
+
+  int get sakitHk =>
+      anggotaList.where((a) => a.status == StatusKehadiran.sakit).length;
+  int get izinHk =>
+      anggotaList.where((a) => a.status == StatusKehadiran.izin).length;
+  int get cutiHk =>
+      anggotaList.where((a) => a.status == StatusKehadiran.cuti).length;
+  int get mangkirHk =>
+      anggotaList.where((a) => a.status == StatusKehadiran.mangkir).length;
+  int get trainingHk =>
+      anggotaList.where((a) => a.status == StatusKehadiran.training).length;
+  int get masukBaruHk =>
+      anggotaList.where((a) => a.status == StatusKehadiran.masukBaru).length;
+  int get keluarHk =>
+      anggotaList.where((a) => a.status == StatusKehadiran.keluar).length;
+
+  double get persenHadir =>
+      tersediaHk > 0 ? (hadirHk / tersediaHk) * 100.0 : 0.0;
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'tanggal': tanggal.toIso8601String(),
+        'afdeling': afdeling,
+        'estate': estate,
+        'kemandoran': kemandoran,
+        'kategori': kategori.index,
+        'subRawat': subRawat,
+        'anggotaList': anggotaList.map((x) => x.toMap()).toList(),
+        'fotoPaths': fotoPaths,
+        'catatan': catatan,
+        'updatedBy': updatedBy,
+        'updatedAtIso': updatedAtIso,
+      };
+
+  factory LaporanAbsensiHarian.fromMap(Map<String, dynamic> map) =>
+      LaporanAbsensiHarian(
+        id: map['id'] ?? '',
+        tanggal: DateTime.tryParse(map['tanggal'] ?? '') ?? DateTime.now(),
+        afdeling: map['afdeling'] ?? 'Plasma BSP',
+        estate: map['estate'] ?? 'PT.STN',
+        kemandoran: map['kemandoran'] ?? '',
+        kategori: KategoriAbsensi.values[
+            (map['kategori'] ?? 1).clamp(0, KategoriAbsensi.values.length - 1)],
+        subRawat: map['subRawat'] ?? '',
+        anggotaList: List<ItemAbsensiKaryawan>.from(
+            (map['anggotaList'] ?? []).map((x) => ItemAbsensiKaryawan.fromMap(x))),
+        fotoPaths: List<String>.from(map['fotoPaths'] ?? []),
+        catatan: map['catatan'] ?? '',
+        updatedBy: map['updatedBy'] ?? 'Mandor',
+        updatedAtIso:
+            map['updatedAtIso'] ?? DateTime.now().toIso8601String(),
+      );
+
+  String toJson() => json.encode(toMap());
+  factory LaporanAbsensiHarian.fromJson(String source) =>
+      LaporanAbsensiHarian.fromMap(json.decode(source));
+}
