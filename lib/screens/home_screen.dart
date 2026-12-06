@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../rawat/rawat_absensi_page.dart';
-import '../rawat/rawat_pekerjaan_page.dart';
+import '../rawat_addon/addon_absensi_screen.dart';
+import '../rawat_addon/addon_pekerjaan_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -97,7 +97,7 @@ class HomeScreen extends StatelessWidget {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const RawatPekerjaanPage()),
+                  MaterialPageRoute(builder: (_) => const AddonPekerjaanScreen()),
                 );
               },
             ),
@@ -122,7 +122,7 @@ class HomeScreen extends StatelessWidget {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const RawatAbsensiPage()),
+                  MaterialPageRoute(builder: (_) => const AddonAbsensiScreen()),
                 );
               },
             ),
