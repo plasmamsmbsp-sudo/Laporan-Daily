@@ -46,14 +46,45 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadAll();
   }
 
+  @override
+  void dispose() {
+    _blokCtrl.dispose();
+    _pemanenCtrl.dispose();
+    _nikCtrl.dispose();
+    _mandorCtrl.dispose();
+    _keraniCtrl.dispose();
+    _tphCtrl.dispose();
+    _bjrCtrl.dispose();
+    _jjgCtrl.dispose();
+    for (var ctrl in _temuanControllers.values) {
+      ctrl.dispose();
+    }
+    super.dispose();
+  }
+
+  InspeksiItem _toInspeksiItem(dynamic raw) {
+    if (raw is InspeksiItem) return raw;
+    if (raw is Map<String, dynamic>) return InspeksiItem.fromJson(raw);
+    if (raw is Map) return InspeksiItem.fromJson(Map<String, dynamic>.from(raw));
+    throw StateError('Format data inspeksi tidak valid');
+  }
+
   Future<void> _loadAll() async {
     final m = await StorageService.loadMaster();
-    final list = await StorageService.loadInspeksi();
+    final rawList = await StorageService.loadInspeksi();
+    final List<InspeksiItem> parsedItems =
+        rawList.map<InspeksiItem>((e) => _toInspeksiItem(e)).toList();
+
+    if (!mounted) return;
     setState(() {
       _master = m;
-      _items = list;
-      if (_master.daftarMandor.isNotEmpty) _mandorCtrl.text = _master.daftarMandor.first;
-      if (_master.daftarKeraniPanen.isNotEmpty) _keraniCtrl.text = _master.daftarKeraniPanen.first;
+      _items = parsedItems;
+      if (_master.daftarMandor.isNotEmpty) {
+        _mandorCtrl.text = _master.daftarMandor.first;
+      }
+      if (_master.daftarKeraniPanen.isNotEmpty) {
+        _keraniCtrl.text = _master.daftarKeraniPanen.first;
+      }
       if (_master.daftarPemanen.isNotEmpty) {
         _pemanenCtrl.text = _master.daftarPemanen.first['nama'] ?? '';
         _nikCtrl.text = _master.daftarPemanen.first['nik'] ?? '';
@@ -73,7 +104,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _ambilFotoTemuan() async {
     final picker = ImagePicker();
     final picked = await picker.pickImage(source: ImageSource.camera, imageQuality: 75);
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _currentFotos.add(picked.path));
     }
   }
@@ -155,14 +186,17 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     await Share.shareXFiles(
       [XFile(file.path)],
-      text: 'Rekapitulasi IPD ${_master.pt} - ${_master.afdeling} (3 Sheet: Rekapan, Foto Temuan, SS Map)',
+      text:
+          'Rekapitulasi IPD ${_master.pt} - ${_master.afdeling} (3 Sheet: Rekapan, Foto Temuan, SS Map)',
     );
   }
 
   Future<void> _kirimKeGoogleSheets() async {
     if (_master.gasWebhookUrl.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Isi URL Web App Google Sheets terlebih dahulu di menu Master Data.')),
+        const SnackBar(
+          content: Text('Isi URL Web App Google Sheets terlebih dahulu di menu Master Data.'),
+        ),
       );
       return;
     }
@@ -175,9 +209,11 @@ class _HomeScreenState extends State<HomeScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: ok ? const Color(0xFF1B5E20) : Colors.red,
-          content: Text(ok
-              ? 'Berhasil sinkronisasi Ranking Losses, Mutu Ancak & Total Denda ke Google Sheets!'
-              : 'Gagal terhubung ke Google Sheets. Periksa koneksi internet.'),
+          content: Text(
+            ok
+                ? 'Berhasil sinkronisasi Ranking Losses, Mutu Ancak & Total Denda ke Google Sheets!'
+                : 'Gagal terhubung ke Google Sheets. Periksa koneksi internet.',
+          ),
         ),
       );
     }
@@ -186,7 +222,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
-    final totalSemuaDenda = _items.fold<int>(0, (sum, e) => sum + e.totalDenda);
+    final totalSemuaDenda =
+        _items.fold<int>(0, (sum, raw) => sum + _toInspeksiItem(raw).totalDenda);
 
     return Scaffold(
       appBar: AppBar(
@@ -208,10 +245,15 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('IPD PLASMA', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  Text('${_master.pt} • ${_master.afdeling}',
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                  const Text(
+                    'IPD PLASMA',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    '${_master.pt} • ${_master.afdeling}',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: Colors.white70),
+                  ),
                 ],
               ),
             ),
@@ -245,8 +287,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     onSave: (updated) {
                       setState(() {
                         _master = updated;
-                        if (_master.daftarMandor.isNotEmpty) _mandorCtrl.text = _master.daftarMandor.first;
-                        if (_master.daftarKeraniPanen.isNotEmpty) _keraniCtrl.text = _master.daftarKeraniPanen.first;
+                        if (_master.daftarMandor.isNotEmpty) {
+                          _mandorCtrl.text = _master.daftarMandor.first;
+                        }
+                        if (_master.daftarKeraniPanen.isNotEmpty) {
+                          _keraniCtrl.text = _master.daftarKeraniPanen.first;
+                        }
                       });
                     },
                   ),
@@ -277,18 +323,30 @@ class _HomeScreenState extends State<HomeScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('TOTAL DENDA TERKUMPUL',
-                            style: TextStyle(color: Colors.white70, fontSize: 11)),
+                        const Text(
+                          'TOTAL DENDA TERKUMPUL',
+                          style: TextStyle(color: Colors.white70, fontSize: 11),
+                        ),
                         const SizedBox(height: 2),
-                        Text(currency.format(totalSemuaDenda),
-                            style: const TextStyle(
-                                color: Color(0xFFF9A825), fontSize: 20, fontWeight: FontWeight.bold)),
+                        Text(
+                          currency.format(totalSemuaDenda),
+                          style: const TextStyle(
+                            color: Color(0xFFF9A825),
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ],
                     ),
                     Chip(
                       backgroundColor: Colors.white,
-                      label: Text('${_items.length} Sampel',
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1B5E20))),
+                      label: Text(
+                        '${_items.length} Sampel',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1B5E20),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -303,7 +361,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         onPressed: _exportDanShareExcel,
                         icon: const Icon(Icons.table_view, size: 18),
-                        label: const Text('Excel 3 Sheet', style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: const Text(
+                          'Excel 3 Sheet',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -315,7 +376,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         onPressed: _kirimKeGoogleSheets,
                         icon: const Icon(Icons.cloud_upload, size: 18),
-                        label: const Text('Sync Sheets', style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: const Text(
+                          'Sync Sheets',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
                   ],
@@ -340,8 +404,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                   },
                   icon: const Icon(Icons.grass, size: 18),
-                  label: const Text('Rawat & Material',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                  label: const Text(
+                    'Rawat & Material',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -359,8 +425,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                   },
                   icon: const Icon(Icons.fact_check, size: 18),
-                  label: const Text('Absensi Kemandoran',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                  label: const Text(
+                    'Absensi Kemandoran',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                  ),
                 ),
               ),
             ],
@@ -384,32 +452,48 @@ class _HomeScreenState extends State<HomeScreen> {
             onSimpanInspeksi: _simpanInspeksi,
           ),
           const SizedBox(height: 20),
-          const Text('Riwayat Pemeriksaan Tersimpan (Offline)',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+          const Text(
+            'Riwayat Pemeriksaan Tersimpan (Offline)',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
           const SizedBox(height: 8),
-          ..._items.map((item) => Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: item.tingkatRisiko == 'MERAH'
-                        ? Colors.red
-                        : (item.tingkatRisiko == 'ORANYE' ? Colors.deepOrange : Colors.amber),
-                    child: Text(item.blok.replaceAll('BLOK ', ''),
-                        style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.bold)),
-                  ),
-                  title: Text('${item.pemanen} • Mandor: ${item.mandor}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: Text(
-                      'Kerani: ${item.keraniPanen} | Losses: ${item.persentaseLosses.toStringAsFixed(2)}% • Denda: ${currency.format(item.totalDenda)}'),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.grey),
-                    onPressed: () async {
-                      setState(() => _items.removeWhere((e) => e.id == item.id));
-                      await StorageService.saveInspeksi(_items);
-                    },
+          ..._items.map((raw) {
+            final item = _toInspeksiItem(raw);
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: item.tingkatRisiko == 'MERAH'
+                      ? Colors.red
+                      : (item.tingkatRisiko == 'ORANYE' ? Colors.deepOrange : Colors.amber),
+                  child: Text(
+                    item.blok.replaceAll('BLOK ', ''),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-              )),
+                title: Text(
+                  '${item.pemanen} • Mandor: ${item.mandor}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                ),
+                subtitle: Text(
+                  'Kerani: ${item.keraniPanen} | Losses: ${item.persentaseLosses.toStringAsFixed(2)}% • Denda: ${currency.format(item.totalDenda)}',
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline, color: Colors.grey),
+                  onPressed: () async {
+                    setState(
+                      () => _items.removeWhere((e) => _toInspeksiItem(e).id == item.id),
+                    );
+                    await StorageService.saveInspeksi(_items);
+                  },
+                ),
+              ),
+            );
+          }),
         ],
       ),
     );
