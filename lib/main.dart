@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'screens/home_screen.dart';
+import 'rawat_addon/addon_absensi_screen.dart';
+import 'rawat_addon/addon_pekerjaan_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,4 +47,49 @@ class KencanaOpsApp extends StatelessWidget {
       home: const HomeScreen(),
     );
   }
+}
+Widget _bungkusDenganMenuAddon(BuildContext context, Widget child) {
+  return Stack(
+    children: [
+      child,
+      Positioned(
+        right: 12,
+        bottom: 16,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            FloatingActionButton.small(
+              heroTag: 'btn_addon_absensi',
+              backgroundColor: const Color(0xFF1B5E20),
+              foregroundColor: Colors.white,
+              tooltip: 'Master Absensi Kemandoran',
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const AddonAbsensiScreen()),
+                );
+              },
+              child: const Icon(Icons.fact_check, size: 18),
+            ),
+            const SizedBox(height: 8),
+            FloatingActionButton.extended(
+              heroTag: 'btn_addon_rawat',
+              backgroundColor: const Color(0xFFF9A825),
+              foregroundColor: const Color(0xFF1B5E20),
+              icon: const Icon(Icons.grass, size: 18),
+              label: const Text(
+                'Rawat & Material',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const AddonPekerjaanScreen()),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
