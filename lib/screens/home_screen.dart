@@ -1,4 +1,3 @@
-import 'absensi_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
@@ -10,6 +9,7 @@ import '../services/storage_service.dart';
 import '../services/wa_formatter_service.dart';
 import '../widgets/poster_generator_sheet.dart';
 import '../widgets/sync_laporan_dialog.dart';
+import 'absensi_screen.dart';
 import 'input_realisasi_screen.dart';
 import 'rapor_panen_screen.dart';
 import 'settings_screen.dart';
@@ -76,6 +76,41 @@ class _HomeScreenState extends State<HomeScreen> {
       _userName = uName;
     });
   }
+    Future<void> _bukaModulAbsensi() async {
+    final unitAktif =
+        _filterUnit.trim().isEmpty || _filterUnit.toUpperCase() == 'SEMUA'
+            ? 'KOP. BSP'
+            : _filterUnit.trim();
+
+    String afdeling = 'Plasma BSP';
+    String estate = 'PT.STN';
+
+    final upper = unitAktif.toUpperCase();
+    if (upper.contains('MSM')) {
+      afdeling = 'Plasma MSM';
+      estate = 'KOP. MSM';
+    } else if (upper.contains('STN')) {
+      afdeling = 'Plasma STN';
+      estate = 'PT.STN';
+    } else {
+      afdeling = 'Plasma BSP';
+      estate = 'PT.STN';
+    }
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AbsensiScreen(
+          initialTanggal: DateTime.now(),
+          initialAfdeling: afdeling,
+          initialEstate: estate,
+        ),
+      ),
+    );
+    if (mounted) {
+      await _loadData();
+    }
+  }
 
   Future<void> _syncCloud({bool silent = false}) async {
     if (_isSyncing) return;
@@ -106,7 +141,8 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
   }
-    Future<void> _toggleHostModeDialog() async {
+
+  Future<void> _toggleHostModeDialog() async {
     if (_isHost) {
       final action = await showDialog<String>(
         context: context,
@@ -312,8 +348,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await _loadData();
     }
   }
-
-  void _kirimTeksWA(RealisasiLaporan lap) {
+    void _kirimTeksWA(RealisasiLaporan lap) {
     final text = WaFormatterService.generateWhatsAppText(lap);
     Share.share(text);
   }
@@ -379,7 +414,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) setState(() => _isQuickExcel = false);
     }
   }
-    void _tampilkanOpsiLaporan(RealisasiLaporan lap) {
+
+  void _tampilkanOpsiLaporan(RealisasiLaporan lap) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -1005,7 +1041,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
+                                                    const SizedBox(height: 12),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1070,6 +1106,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _quickActionTile(
+                            icon: Icons.fact_check_rounded,
+                            label: 'Absensi',
+                            iconBg: const Color(0xFFFEF08A),
+                            iconColor: const Color(0xFF042F2E),
+                            onTap: _bukaModulAbsensi,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _quickActionTile(
                             icon: Icons.emoji_events_rounded,
                             label: 'Rapor & Rank',
                             iconBg: const Color(0xFFFEF3C7),
@@ -1080,7 +1126,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _quickActionTile(
-                            icon: Icons.table_view_rounded,
+                            icon: _isQuickExcel
+                                ? Icons.hourglass_top_rounded
+                                : Icons.table_view_rounded,
                             label:
                                 _isQuickExcel ? 'Proses...' : 'Excel Rapor',
                             iconBg: const Color(0xFFDCFCE7),
@@ -1105,7 +1153,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-            ),            if (todayAgg.pemanenRanking.isNotEmpty)
+            ),
+            if (todayAgg.pemanenRanking.isNotEmpty)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -1328,7 +1377,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-    Widget _heroKpiItem(
+   Widget _heroKpiItem(
       String title, String primaryVal, String subVal, Color accent) {
     return Column(
       children: [
@@ -1765,5 +1814,3 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
-
-       
