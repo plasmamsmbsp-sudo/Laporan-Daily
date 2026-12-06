@@ -214,3 +214,4 @@ class AddonPekerjaanLog {
 }
 
 String encodeAddonMaps(List> list) => jsonEncode(list);
+
