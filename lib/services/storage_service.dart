@@ -270,3 +270,82 @@ class StorageService {
     CloudSyncService.deleteLaporanFromCloud(id);
   }
 }
+  static const String _keyKaryawanAbsensi = 'kencana_karyawan_absensi_v1';
+  static const String _keyLaporanAbsensi = 'kencana_laporan_absensi_v1';
+
+  static Future<List<KaryawanKemandoran>> getKaryawanAbsensiList() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_keyKaryawanAbsensi);
+    if (raw == null || raw.trim().isEmpty) {
+      return [];
+    }
+    final List decoded = json.decode(raw);
+    return decoded.map((e) => KaryawanKemandoran.fromMap(e)).toList();
+  }
+
+  static Future<void> saveKaryawanAbsensiList(
+      List<KaryawanKemandoran> list) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _keyKaryawanAbsensi,
+      json.encode(list.map((e) => e.toMap()).toList()),
+    );
+  }
+
+  static Future<void> upsertKaryawanAbsensi(KaryawanKemandoran item) async {
+    final list = await getKaryawanAbsensiList();
+    final idx = list.indexWhere((e) => e.id == item.id);
+    if (idx >= 0) {
+      list[idx] = item;
+    } else {
+      list.add(item);
+    }
+    await saveKaryawanAbsensiList(list);
+  }
+
+  static Future<void> deleteKaryawanAbsensi(String id) async {
+    final list = await getKaryawanAbsensiList();
+    list.removeWhere((e) => e.id == id);
+    await saveKaryawanAbsensiList(list);
+  }
+
+  static Future<List<LaporanAbsensiHarian>> getLaporanAbsensiList() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_keyLaporanAbsensi);
+    if (raw == null || raw.trim().isEmpty) return [];
+    final List decoded = json.decode(raw);
+    final list =
+        decoded.map((e) => LaporanAbsensiHarian.fromMap(e)).toList();
+    list.sort((a, b) => b.tanggal.compareTo(a.tanggal));
+    return list;
+  }
+
+  static Future<void> saveLaporanAbsensi(LaporanAbsensiHarian lap) async {
+    final user = await CloudSyncService.getDeviceUserName();
+    lap.updatedBy = user;
+    lap.updatedAtIso = DateTime.now().toIso8601String();
+
+    final list = await getLaporanAbsensiList();
+    final idx = list.indexWhere((e) => e.id == lap.id);
+    if (idx >= 0) {
+      list[idx] = lap;
+    } else {
+      list.insert(0, lap);
+    }
+    await replaceAllLaporanAbsensi(list);
+  }
+
+  static Future<void> replaceAllLaporanAbsensi(
+      List<LaporanAbsensiHarian> list) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _keyLaporanAbsensi,
+      json.encode(list.map((e) => e.toMap()).toList()),
+    );
+  }
+
+  static Future<void> deleteLaporanAbsensi(String id) async {
+    final list = await getLaporanAbsensiList();
+    list.removeWhere((e) => e.id == id);
+    await replaceAllLaporanAbsensi(list);
+  }
