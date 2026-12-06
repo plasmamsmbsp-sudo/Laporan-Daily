@@ -46,19 +46,19 @@ class StorageService {
         KategoriPekerjaanConfig(
           id: 'pruning',
           nama: 'Pruning',
-          template: JenisTemplate.StandarHiShi,
+          template: JenisTemplate.singleTarget,
           defaultSatuan: 'Ha',
         ),
         KategoriPekerjaanConfig(
           id: 'chemis',
           nama: 'Chemis',
-          template: JenisTemplate.StandarHiShi,
+          template: JenisTemplate.singleTarget,
           defaultSatuan: 'Ha',
         ),
         KategoriPekerjaanConfig(
           id: 'pemupukan',
           nama: 'Pemupukan',
-          template: JenisTemplate.StandarHiShi,
+          template: JenisTemplate.singleTarget,
           defaultSatuan: 'Ha',
         ),
       ];
