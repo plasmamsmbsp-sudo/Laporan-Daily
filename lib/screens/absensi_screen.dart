@@ -94,8 +94,7 @@ class _AbsensiScreenState extends State<AbsensiScreen>
       _loading = false;
     });
   }
-
-  void _isiAnggotaDariMaster({bool tampilkanPesan = true}) {
+    void _isiAnggotaDariMaster({bool tampilkanPesan = true}) {
     final cocok = _masterKaryawan
         .where((k) =>
             k.kemandoran.toLowerCase().trim() ==
@@ -302,7 +301,8 @@ class _AbsensiScreenState extends State<AbsensiScreen>
         return '4. TK Loading';
     }
   }
-    Future<void> _pilihTanggal() async {
+
+  Future<void> _pilihTanggal() async {
     final picked = await showDatePicker(
       context: context,
       initialDate: _tanggal,
@@ -340,8 +340,7 @@ class _AbsensiScreenState extends State<AbsensiScreen>
       if (mounted) setState(() => _isSharing = false);
     }
   }
-
-  @override
+    @override
   Widget build(BuildContext context) {
     final rekapHariIni =
         AbsensiReportService.hitungRekapKategori(_riwayatHariIni);
@@ -530,9 +529,7 @@ class _AbsensiScreenState extends State<AbsensiScreen>
           ),
         ),
         const SizedBox(height: 10),
-
-        // Foto Absensi (Minimal 1, Maksimal 4 Foto)
-        Card(
+                Card(
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: Padding(
@@ -633,7 +630,6 @@ class _AbsensiScreenState extends State<AbsensiScreen>
         ),
         const SizedBox(height: 10),
 
-        // Daftar Kehadiran Anggota
         Card(
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -658,7 +654,8 @@ class _AbsensiScreenState extends State<AbsensiScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         TextButton(
-                          onPressed: () => _isiAnggotaDariMaster(tampilkanPesan: true),
+                          onPressed: () =>
+                              _isiAnggotaDariMaster(tampilkanPesan: true),
                           child: const Text('Muat Master'),
                         ),
                         TextButton(
@@ -785,7 +782,6 @@ class _AbsensiScreenState extends State<AbsensiScreen>
         ),
         const SizedBox(height: 12),
 
-        // Poster Potrait Elegan (1 - 4 Foto + Rekap Kategori Asisten)
         RepaintBoundary(
           key: _posterKey,
           child: PosterAbsensiPortraitWidget(
@@ -827,7 +823,6 @@ class _AbsensiScreenState extends State<AbsensiScreen>
         ),
         const SizedBox(height: 14),
 
-        // Preview Format Teks WA
         Card(
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -839,7 +834,7 @@ class _AbsensiScreenState extends State<AbsensiScreen>
                 const Text(
                   'Preview Format Teks WhatsApp',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-     ),
+                ),
                 const Divider(),
                 SelectableText(
                   teksPreview,
