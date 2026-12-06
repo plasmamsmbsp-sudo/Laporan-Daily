@@ -213,5 +213,4 @@ class AddonPekerjaanLog {
       );
 }
 
-String encodeAddonMaps(List> list) => jsonEncode(list);
-
+String encodeAddonMaps(List<dynamic> list) => jsonEncode(list);
