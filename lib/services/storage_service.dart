@@ -4,114 +4,103 @@ import '../models/ops_models.dart';
 import 'cloud_sync_service.dart';
 
 class StorageService {
-  static const String _keyLaporan = 'kencana_ops_laporan_v2';
-  static const String _keyKategori = 'kencana_ops_kategori_v2';
-  static const String _keyKoperasi = 'kencana_ops_koperasi_v2';
-  static const String _keyMandor = 'kencana_ops_mandor_v2';
-  static const String _keyBlokMaster = 'kencana_ops_blok_master_v2';
-  static const String _keyPemanen = 'kencana_ops_pemanen_v2';
+  static const String _keyLaporan = 'kencana_ops_laporan_v1';
+  static const String _keyKategori = 'kencana_ops_kategori_v1';
+  static const String _keyKoperasi = 'kencana_ops_koperasi_v1';
+  static const String _keyMandor = 'kencana_ops_mandor_v1';
+  static const String _keyBlokMaster = 'kencana_ops_blok_master_v1';
+  static const String _keyPemanen = 'kencana_ops_pemanen_v1';
 
   static Future<List<KategoriPekerjaanConfig>> getKategoriList() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_keyKategori);
     if (raw == null) {
-      final defaults = [
-        KategoriPekerjaanConfig(
-          id: 'lhp_restan_gabungan',
-          nama: 'LHP & Restan (Lengkap Jjg & Kg)',
-          template: JenisTemplate.lhpRestanGabungan,
-          defaultSatuan: 'jjg',
-        ),
+      final defaults = _defaultKategori();
+      await saveKategoriList(defaults);
+      return defaults;
+    }
+    final List decoded = json.decode(raw);
+    return decoded.map((e) => KategoriPekerjaanConfig.fromMap(e)).toList();
+  }
+
+  static List<KategoriPekerjaanConfig> _defaultKategori() => [
         KategoriPekerjaanConfig(
           id: 'lhp_panen',
           nama: 'LHP Panen',
           template: JenisTemplate.lhpPanen,
-          defaultSatuan: 'jjg',
+          defaultSatuan: 'Ha',
         ),
         KategoriPekerjaanConfig(
           id: 'restan_panen',
-          nama: 'Restan & Panen',
+          nama: 'Restan Panen',
           template: JenisTemplate.restanPanen,
-          defaultSatuan: 'jjg',
+          defaultSatuan: 'Jjg',
         ),
         KategoriPekerjaanConfig(
-          id: 'panen',
-          nama: 'Panen',
+          id: 'realisasi_panen',
+          nama: 'Realisasi Panen',
           template: JenisTemplate.panenDual,
           defaultSatuan: 'Ha',
-          defaultSubItems: ['Luasan (Ha)', 'Tonase (Ton)'],
+          defaultSubItems: ['HA PANEN', 'TONASE PANEN'],
         ),
         KategoriPekerjaanConfig(
-          id: 'pemupukan',
-          nama: 'Pemupukan',
-          template: JenisTemplate.singleTarget,
+          id: 'pruning',
+          nama: 'Pruning',
+          template: JenisTemplate.standarHiShi,
           defaultSatuan: 'Ha',
         ),
         KategoriPekerjaanConfig(
           id: 'chemis',
           nama: 'Chemis',
-          template: JenisTemplate.multiSubTarget,
+          template: JenisTemplate.standarHiShi,
           defaultSatuan: 'Ha',
-          defaultSubItems: ['Chemis Gawangan', 'Chemis Piringan'],
+        ),
+        KategoriPekerjaanConfig(
+          id: 'pemupukan',
+          nama: 'Pemupukan',
+          template: JenisTemplate.standarHiShi,
+          defaultSatuan: 'Ha',
         ),
       ];
-      await saveKategoriList(defaults);
-      return defaults;
-    }
-    final List decoded = json.decode(raw);
-    final list = decoded.map((e) => KategoriPekerjaanConfig.fromMap(e)).toList();
-    if (!list.any((e) => e.template == JenisTemplate.lhpRestanGabungan)) {
-      list.insert(
-        0,
-        KategoriPekerjaanConfig(
-          id: 'lhp_restan_gabungan',
-          nama: 'LHP & Restan (Lengkap Jjg & Kg)',
-          template: JenisTemplate.lhpRestanGabungan,
-          defaultSatuan: 'jjg',
-        ),
-      );
-      await saveKategoriList(list);
-    }
-    return list;
-  }
 
-  static Future<void> saveKategoriList(
-      List<KategoriPekerjaanConfig> list) async {
+  static Future<void> saveKategoriList(List<KategoriPekerjaanConfig> list) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        _keyKategori, json.encode(list.map((e) => e.toMap()).toList()));
+      _keyKategori,
+      json.encode(list.map((e) => e.toMap()).toList()),
+    );
   }
 
   static Future<List<String>> getKoperasiList() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getStringList(_keyKoperasi) ??
-        ['KOP. BSP', 'KOP. MSM', 'PLASMA AREA 4'];
+    final raw = prefs.getString(_keyKoperasi);
+    if (raw == null) {
+      const defaults = ['KOP. BSP', 'KOP. MSM', 'PT. STN'];
+      await saveKoperasiList(defaults);
+      return defaults;
+    }
+    return List<String>.from(json.decode(raw));
   }
 
   static Future<void> saveKoperasiList(List<String> list) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_keyKoperasi, list);
+    await prefs.setString(_keyKoperasi, json.encode(list));
   }
 
   static Future<List<String>> getMandorList() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getStringList(_keyMandor) ??
-        ['Mas Budi', 'Meti', 'Bambang', 'Pak Candra', 'Pak Ramin', 'Bang Edi'];
+    final raw = prefs.getString(_keyMandor);
+    if (raw == null) {
+      const defaults = ['Mas Budi', 'Pak Candra', 'Pak Ramin', 'Bang Edi', 'Meti', 'Bambang'];
+      await saveMandorList(defaults);
+      return defaults;
+    }
+    return List<String>.from(json.decode(raw));
   }
 
   static Future<void> saveMandorList(List<String> list) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_keyMandor, list);
-  }
-
-  static Future<List<String>> getPemanenList() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getStringList(_keyPemanen) ?? [];
-  }
-
-  static Future<void> savePemanenList(List<String> list) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_keyPemanen, list);
+    await prefs.setString(_keyMandor, json.encode(list));
   }
 
   static Future<List<BlokMasterConfig>> getBlokMasterList() async {
@@ -120,9 +109,7 @@ class StorageService {
     if (raw == null) {
       final defaults = [
         BlokMasterConfig(kodeBlok: 'E.10', bjr: 9.5),
-        BlokMasterConfig(kodeBlok: 'E.11', bjr: 9.8),
-        BlokMasterConfig(kodeBlok: 'F.10', bjr: 10.2),
-        BlokMasterConfig(kodeBlok: 'F.11', bjr: 10.0),
+        BlokMasterConfig(kodeBlok: 'F.15', bjr: 10.0),
       ];
       await saveBlokMasterList(defaults);
       return defaults;
@@ -134,35 +121,50 @@ class StorageService {
   static Future<void> saveBlokMasterList(List<BlokMasterConfig> list) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        _keyBlokMaster, json.encode(list.map((e) => e.toMap()).toList()));
+      _keyBlokMaster,
+      json.encode(list.map((e) => e.toMap()).toList()),
+    );
   }
 
   static double getBjrForBlok(List<BlokMasterConfig> list, String kodeBlok) {
-    final clean = kodeBlok.trim().toUpperCase();
+    final norm = kodeBlok.replaceAll('.', '').replaceAll(' ', '').toUpperCase().trim();
     for (final b in list) {
-      if (b.kodeBlok.trim().toUpperCase() == clean) {
-        return b.bjr;
-      }
+      final bNorm = b.kodeBlok.replaceAll('.', '').replaceAll(' ', '').toUpperCase().trim();
+      if (bNorm == norm) return b.bjr;
     }
-    return 9.5;
+    return 9.0;
   }
 
-  static Future<String> exportMasterJson() async {
-    final kat = await getKategoriList();
-    final kop = await getKoperasiList();
-    final mdr = await getMandorList();
-    final blk = await getBlokMasterList();
-    final pmn = await getPemanenList();
-    return json.encode({
-      'kategori': kat.map((e) => e.toMap()).toList(),
-      'koperasi': kop,
-      'mandor': mdr,
-      'blokMaster': blk.map((e) => e.toMap()).toList(),
-      'pemanen': pmn,
-    });
+  static Future<List<String>> getPemanenList() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_keyPemanen);
+    if (raw == null) {
+      const defaults = ['Pemanen 1', 'Pemanen 2', 'Pemanen 3'];
+      await savePemanenList(defaults);
+      return defaults;
+    }
+    return List<String>.from(json.decode(raw));
   }
 
-  static Future<bool> importMasterJson(String rawJson) async {
+  static Future<void> savePemanenList(List<String> list) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyPemanen, json.encode(list));
+  }
+
+  static Future<String> exportMasterToJson() async {
+    final payload = {
+      'kategori': (await getKategoriList()).map((e) => e.toMap()).toList(),
+      'koperasi': await getKoperasiList(),
+      'mandor': await getMandorList(),
+      'blokMaster': (await getBlokMasterList()).map((e) => e.toMap()).toList(),
+      'pemanen': await getPemanenList(),
+      'karyawanAbsensi':
+          (await getKaryawanAbsensiList()).map((e) => e.toMap()).toList(),
+    };
+    return json.encode(payload);
+  }
+
+  static Future<bool> importMasterFromJson(String rawJson) async {
     try {
       final map = json.decode(rawJson.trim()) as Map<String, dynamic>;
       if (map['kategori'] != null) {
@@ -183,6 +185,11 @@ class StorageService {
       }
       if (map['pemanen'] != null) {
         await savePemanenList(List<String>.from(map['pemanen']));
+      }
+      if (map['karyawanAbsensi'] != null) {
+        await saveKaryawanAbsensiList(List<KaryawanKemandoran>.from(
+            (map['karyawanAbsensi'] as List)
+                .map((x) => KaryawanKemandoran.fromMap(x))));
       }
       return true;
     } catch (_) {
@@ -269,8 +276,7 @@ class StorageService {
     await replaceAllLaporan(list);
     CloudSyncService.deleteLaporanFromCloud(id);
   }
-}
-  static const String _keyKaryawanAbsensi = 'kencana_karyawan_absensi_v1';
+   static const String _keyKaryawanAbsensi = 'kencana_karyawan_absensi_v1';
   static const String _keyLaporanAbsensi = 'kencana_laporan_absensi_v1';
 
   static Future<List<KaryawanKemandoran>> getKaryawanAbsensiList() async {
@@ -349,3 +355,4 @@ class StorageService {
     list.removeWhere((e) => e.id == id);
     await replaceAllLaporanAbsensi(list);
   }
+}
