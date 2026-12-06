@@ -46,19 +46,19 @@ class StorageService {
         KategoriPekerjaanConfig(
           id: 'pruning',
           nama: 'Pruning',
-          template: JenisTemplate.standarHiShi,
+          template: JenisTemplate.StandarHiShi,
           defaultSatuan: 'Ha',
         ),
         KategoriPekerjaanConfig(
           id: 'chemis',
           nama: 'Chemis',
-          template: JenisTemplate.standarHiShi,
+          template: JenisTemplate.StandarHiShi,
           defaultSatuan: 'Ha',
         ),
         KategoriPekerjaanConfig(
           id: 'pemupukan',
           nama: 'Pemupukan',
-          template: JenisTemplate.standarHiShi,
+          template: JenisTemplate.StandarHiShi,
           defaultSatuan: 'Ha',
         ),
       ];
@@ -91,7 +91,14 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_keyMandor);
     if (raw == null) {
-      const defaults = ['Mas Budi', 'Pak Candra', 'Pak Ramin', 'Bang Edi', 'Meti', 'Bambang'];
+      const defaults = [
+        'Mas Budi',
+        'Pak Candra',
+        'Pak Ramin',
+        'Bang Edi',
+        'Meti',
+        'Bambang'
+      ];
       await saveMandorList(defaults);
       return defaults;
     }
@@ -127,9 +134,11 @@ class StorageService {
   }
 
   static double getBjrForBlok(List<BlokMasterConfig> list, String kodeBlok) {
-    final norm = kodeBlok.replaceAll('.', '').replaceAll(' ', '').toUpperCase().trim();
+    final norm =
+        kodeBlok.replaceAll('.', '').replaceAll(' ', '').toUpperCase().trim();
     for (final b in list) {
-      final bNorm = b.kodeBlok.replaceAll('.', '').replaceAll(' ', '').toUpperCase().trim();
+      final bNorm =
+          b.kodeBlok.replaceAll('.', '').replaceAll(' ', '').toUpperCase().trim();
       if (bNorm == norm) return b.bjr;
     }
     return 9.0;
@@ -163,6 +172,9 @@ class StorageService {
     };
     return json.encode(payload);
   }
+
+  static Future<bool> importMasterJson(String rawJson) =>
+      importMasterFromJson(rawJson);
 
   static Future<bool> importMasterFromJson(String rawJson) async {
     try {
@@ -276,7 +288,7 @@ class StorageService {
     await replaceAllLaporan(list);
     CloudSyncService.deleteLaporanFromCloud(id);
   }
-   static const String _keyKaryawanAbsensi = 'kencana_karyawan_absensi_v1';
+    static const String _keyKaryawanAbsensi = 'kencana_karyawan_absensi_v1';
   static const String _keyLaporanAbsensi = 'kencana_laporan_absensi_v1';
 
   static Future<List<KaryawanKemandoran>> getKaryawanAbsensiList() async {
