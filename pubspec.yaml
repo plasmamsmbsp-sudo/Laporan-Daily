@@ -1,7 +1,7 @@
 name: kencana_ops_daily
 description: Aplikasi Operasional Harian Perkebunan PT Kencana Agri (Plasma Area 4).
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.0+4
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
